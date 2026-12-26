@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- **The French CD version is supported** (#4). The same program now runs either the English or the French
+  disc: the launcher recognises which one you have ("Quarantine French CD found") and runs the code
+  translated from that disc's executable. The French version keeps its own installed files and saved games
+  (`data-fr/` and `save-fr/` in the user folder), so English saves are left alone.
+
 ## 0.1.1
 
 - **Fixed: the game froze on the GameTek/title screen** on Windows and Linux (Steam Deck included) and

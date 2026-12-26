@@ -2,7 +2,6 @@
 // objects at their preferred bases + GUEST_REBASE, with internal fixups applied. Same result as
 // tools/le.py, so the release binary carries no bytes of the original program.
 #include "rt.h"
-#include "../gen/image_info.h"
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -84,7 +83,7 @@ const char *le_load(const uint8_t *d, size_t n, uint32_t rebase) {
 #undef NEED
 }
 
-// Finds SKIPIT.EXE in dir (any letter case), checks it is the translated version, loads it.
+// Finds SKIPIT.EXE in dir (any letter case), picks the recompiled build made from it, loads it.
 void guest_load_exe(const char *dir) {
     char path[1200] = "";
     DIR *dp = opendir(dir);
@@ -96,13 +95,16 @@ void guest_load_exe(const char *dir) {
     if (!path[0]) rt_fatal("SKIPIT.EXE not found in %s", dir);
     FILE *f = fopen(path, "rb");
     if (!f) rt_fatal("can't open %s", path);
-    uint8_t *buf = malloc(GUEST_EXE_SIZE + 1);
-    size_t n = fread(buf, 1, GUEST_EXE_SIZE + 1, f);
+    fseek(f, 0, SEEK_END); long sz = ftell(f); fseek(f, 0, SEEK_SET);
+    uint8_t *buf = malloc(sz > 0 ? sz : 1);
+    size_t n = fread(buf, 1, sz > 0 ? sz : 0, f);
     fclose(f);
     uint64_t hsh = 0xcbf29ce484222325ull;
     for (size_t i = 0; i < n; i++) hsh = (hsh ^ buf[i]) * 0x100000001b3ull;
-    if (n != GUEST_EXE_SIZE || hsh != GUEST_EXE_HASH) rt_fatal("%s is not the version of Quarantine this build was made from", path);
-    const char *err = le_load(buf, n, GUEST_REBASE);
+    const struct guest_image *img = image_for(hsh);
+    if (!img || n != img->size) rt_fatal("%s is not a version of Quarantine this build supports (English or French CD)", path);
+    IMG = img;
+    const char *err = le_load(buf, n, IMG->rebase);
     free(buf);
     if (err) rt_fatal("loading %s: %s", path, err);
 }

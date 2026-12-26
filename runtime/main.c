@@ -2,7 +2,6 @@
 // then run the recompiled cstart.
 #include "rt.h"
 #include "sys.h"
-#include "../gen/image_info.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,9 +13,9 @@ int main(int argc, char **argv) {
     extern int rt_verbose; rt_verbose = getenv("QUAR_VERBOSE") != 0;
     MEM = calloc(1, MEM_SIZE + 16);
     sys_init(argc, argv);
-    ESP = GUEST_ESP;
+    ESP = IMG->esp;
     PUSH32(MAGIC_FARRET);
-    rt_dispatch_tail_noret(GUEST_ENTRY);
+    rt_dispatch_tail_noret(IMG->entry);
     fprintf(stderr, "guest returned from entry\n");
     sys_shutdown();
     return 0;

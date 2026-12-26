@@ -1,9 +1,9 @@
 // Reading the game straight from a CD image (.cue/.bin, Nero .nrg, .iso) or from a folder made by
 // tools/extract.py. The data track's files are installed (copied) once into the user's data folder;
 // CD audio is streamed from the image at run time, so nothing large is duplicated.
+#include "rt.h"
 #include "compat.h"
 #include "disc.h"
-#include "../gen/image_info.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -254,7 +254,8 @@ static int check_folder_exe(char *err, size_t en) {
     uint8_t buf[65536]; size_t n; uint64_t h = 0xcbf29ce484222325ull, total = 0;
     while ((n = fread(buf, 1, sizeof buf, f)) > 0) { h = fnv(h, buf, n); total += n; }
     fclose(f);
-    if (h != GUEST_EXE_HASH) return fail(err, en, "This SKIPIT.EXE is a different version from the one this build was made from", 0);
+    if (!image_for(h)) return fail(err, en, "This SKIPIT.EXE is a version of Quarantine this build doesn't support (English or French CD)", 0);
+    IMG = image_for(h);
     return 0;
 }
 
@@ -283,7 +284,8 @@ int disc_open(const char *path, char *err, size_t en) {
     struct find_exe fe = {0};
     if (iso_walk(exe_cb, &fe) < 0 && !fe.found) { disc_close(); return fail(err, en, "Couldn't read the CD's file system", 0); }
     if (!fe.found) { disc_close(); return fail(err, en, "This isn't the Quarantine CD (no SKIPIT.EXE)", 0); }
-    if (fe.hash != GUEST_EXE_HASH) { disc_close(); return fail(err, en, "This disc has a different version of Quarantine than this build was made from", 0); }
+    if (!image_for(fe.hash)) { disc_close(); return fail(err, en, "This disc has a version of Quarantine this build doesn't support (English or French CD)", 0); }
+    IMG = image_for(fe.hash);
     D.kind = SRC_IMAGE;
     return 0;
 }
@@ -304,7 +306,7 @@ static void marker_path(const char *dest, char *out, size_t n) { snprintf(out, n
 int disc_is_installed(const char *dest) {
     char m[1100]; marker_path(dest, m, sizeof m);
     FILE *f = fopen(m, "r"); if (!f) return 0;
-    unsigned long long h = 0; int ok = fscanf(f, "%llx", &h) == 1 && h == GUEST_EXE_HASH;
+    unsigned long long h = 0; int ok = fscanf(f, "%llx", &h) == 1 && h == IMG->hash;
     fclose(f);
     return ok;
 }
@@ -335,7 +337,7 @@ int disc_install(const char *dest, void (*progress)(int, int, void *), void *u, 
     iso_walk(count_cb, &in);
     if (iso_walk(copy_cb, &in)) return -1;
     FILE *f = fopen(m, "w"); if (!f) return fail(err, en, "Can't write %s", m);
-    fprintf(f, "%016llx\n", (unsigned long long)GUEST_EXE_HASH);
+    fprintf(f, "%016llx\n", (unsigned long long)IMG->hash);
     fclose(f);
     return 0;
 }

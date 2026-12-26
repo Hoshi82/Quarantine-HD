@@ -8,7 +8,7 @@ and an MSCDEX CD-ROM drive with CD audio. The result is a native program; no emu
 CD-ROM; the program loads the game from your disc image.
 
 ## Download and play
-Get the latest build for your system from the [Releases page](https://github.com/ACR-GD/quarantine-recomp/releases):
+Get the latest build for your system from the [Releases page](https://github.com/second-save/quarantine-recomp/releases):
 
 | System | File | Notes |
 |---|---|---|
@@ -24,8 +24,9 @@ Get the latest build for your system from the [Releases page](https://github.com
 | Nero `.nrg` | yes | yes |
 | `.iso` | yes | no (an ISO holds only the data track) |
 
-The build accepts the version of the game whose `SKIPIT.EXE` is 572,501 bytes (the launcher checks it and
-says so if your disc is a different version).
+Two versions of the CD are supported: the **English** CD (`SKIPIT.EXE` of 572,501 bytes) and the **French**
+CD (576,505 bytes). The launcher recognises which one you have and says so if your disc is a different version.
+Each version has its own translated code in the same program.
 
 **First start.** The launcher opens: choose **Disc image** and pick your `.cue`/`.nrg`/`.iso` (or drop it on
 the window), then **Start game**. On the first start the game's files (60 MB) are copied from the image into
@@ -44,7 +45,7 @@ Settings, the installed data and saved games live in the per-user folder:
 Windows `%APPDATA%\quarantine-recomp\Quarantine\`,
 macOS `~/Library/Application Support/quarantine-recomp/Quarantine/`,
 Linux `~/.local/share/quarantine-recomp/Quarantine/`
-(`config.ini`, `data/`, `save/`). Delete the folder to start over.
+(`config.ini`, `data/`, `save/`; the French CD uses `data-fr/` and `save-fr/`). Delete the folder to start over.
 
 ## Controls
 Keyboard as in the original. Any SDL3-supported controller (Xbox, PlayStation, Switch Pro, 8BitDo, ...) also
@@ -86,11 +87,15 @@ The translator needs the `capstone` disassembler for Python:
 **2. Translate and build.** The build needs only the game's executable from the disc:
 
     python3 tools/extract.py --exe-only /path/to/Quarantine.cue   # writes extracted/cd/SKIPIT.EXE
-    make gen PYTHON=.venv/bin/python     # translate SKIPIT.EXE into C (gen/), ~5 s
+    python3 tools/extract.py --exe-only /path/to/French.cue extracted/fr   # optional: the French CD
+    make gen PYTHON=.venv/bin/python     # translate each SKIPIT.EXE into C (gen/en, gen/fr), ~10 s
     make -j8 OPT=-O2                     # build ./quarantine
     ./quarantine
 
 If SDL3 isn't found, point the build at it: `make SDL_PREFIX=/path/to/sdl3`. To use gcc: `make CC=gcc`.
+`make gen` translates the English executable from `extracted/cd/` and the French one from `extracted/fr/cd/`;
+a version you don't have gets an empty stub, and the build then refuses that disc. Hook addresses in
+`tools/recomp.py` are the English ones; the `FR` table maps each to its place in the French executable.
 A repository checkout with a full `extracted/` folder (`python3 tools/extract.py <image>`, which also writes
 the music as WAV files) uses it automatically instead of asking for a disc image.
 

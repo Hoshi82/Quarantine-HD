@@ -14,8 +14,8 @@ A disc image of the Quarantine DOS CD (GameTek, 1994), made from your own disc, 
   - a Nero .nrg image                                                  -> game + CD music
   - an .iso                                                            -> game only, no music
 The music is played from the disc's audio tracks, so choose a format that keeps them (.cue/.bin or
-.nrg). This build works with the version of the game whose SKIPIT.EXE is 572,501 bytes; the launcher
-tells you if your disc is a different version.
+.nrg). This build works with the English CD (SKIPIT.EXE of 572,501 bytes) and the French CD
+(576,505 bytes); the launcher tells you which one it found, or if your disc is a different version.
 
 
 STARTING THE GAME
@@ -80,7 +80,8 @@ F10  next picture filter        F11  fullscreen on/off
 
 WHERE YOUR FILES ARE
 --------------------
-Settings (config.ini), the installed game files (data) and saved games (save) are in:
+Settings (config.ini), the installed game files (data; data-fr for the French CD) and saved games
+(save; save-fr) are in:
   Windows:  %APPDATA%\quarantine-recomp\Quarantine\
   macOS:    ~/Library/Application Support/quarantine-recomp/Quarantine/
   Linux:    ~/.local/share/quarantine-recomp/Quarantine/
@@ -89,8 +90,8 @@ To start over, delete that folder. Back up "save" to keep your saved games.
 
 TROUBLESHOOTING
 ---------------
-"This isn't the Quarantine CD" / "different version": this build only accepts the version of
-  SKIPIT.EXE it was made from (572,501 bytes). Other releases of the game need their own build.
+"This isn't the Quarantine CD" / "different version": this build only accepts the English
+  (572,501 bytes) and French (576,505 bytes) SKIPIT.EXE. Other releases of the game need their own build.
 "Select the .cue file that goes with this .bin": pick the .cue sheet, not the .bin.
 No music: .iso images have no audio tracks; use a .cue/.bin or .nrg rip instead.
 Game runs too fast or slow: make sure Frame limit is set to 70 Hz.

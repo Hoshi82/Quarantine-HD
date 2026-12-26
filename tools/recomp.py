@@ -19,17 +19,25 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from le import LE
 
 REBASE = 0x100000
+if sys.argv[1] == '--stub':
+    # `recomp.py --stub <outdir> <tag>`: an empty image for a version you have no disc of; never matches a disc
+    os.makedirs(sys.argv[2], exist_ok=True)
+    open(os.path.join(sys.argv[2], 'table.c'), 'w').write('#include "../../runtime/rt.h"\n'
+        'const struct guest_image IMAGE_%s = {"%s"};\n' % (sys.argv[3], sys.argv[3]))
+    sys.exit(0)
 le = LE(sys.argv[1], REBASE)
 OUT = sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
+# Supported versions, told apart by SKIPIT.EXE's size. The tag prefixes every generated symbol so
+# both versions link into one binary; the runtime picks one from the player's disc.
+TAG = {572501: 'en', 576505: 'fr'}[os.path.getsize(sys.argv[1])]
 
 code = le.objs[0]
 CB, CE = code['base'], code['base'] + code['vsize']
 MEM = bytes(code['data'][:code['vsize']])
-OBJ2 = le.objs[1]
 md = Cs(CS_ARCH_X86, CS_MODE_32); md.detail = True
 
-DOBJ = le.objs[2]
+DOBJ = le.objs[-1]           # data (the English build also has a 16-bit stub object before it)
 DB, DE = DOBJ['base'], DOBJ['base'] + DOBJ['vsize']
 DMEM = bytes(DOBJ['data'][:DOBJ['vsize']])
 # code may also live in the data object (hand-written asm modules); only reached via branches
@@ -53,7 +61,7 @@ for (so, pos, st, to, tg) in le.fixups:
     if st != 7 or to != 1: continue
     t = le.objs[0]['base'] + tg
     if so == 1: code_fix[CB + pos] = t
-    elif so == 3: data_code_ptrs.append((le.objs[2]['base'] + pos, t))
+    elif so == le.nobj: data_code_ptrs.append((DB + pos, t))
 
 # ---------------------------------------------------------------- SMC regions
 # pointer tables in data whose targets are unrolled span fragments (mov al,[esi+ebx])
@@ -215,30 +223,39 @@ def is_far_indirect(i):
     while b[k] in (0x26, 0x2e, 0x36, 0x3e, 0x64, 0x65, 0x66, 0x67, 0xf2, 0xf3): k += 1
     return b[k] == 0xff and ((b[k+1] >> 3) & 7) in (3, 5)
 
+# Addresses below are the English version's. The French SKIPIT.EXE has the same code laid out
+# differently; FR maps each one to its French twin (found by matching the instruction bytes).
+FR = {0x147c44: 0x14e788, 0x110784: 0x110784, 0x1133c9: 0x1133d9, 0x12ae8e: 0x1319be, 0x14a37e: 0x150ebe,
+      0x14b289: 0x151dc9, 0x14b5fa: 0x15213a, 0x14b6a0: 0x1521e0, 0x14b75b: 0x15229b, 0x12cb64: 0x133694,
+      0x155194: 0x1551b5, 0x15532d: 0x15534e, 0x155b9c: 0x155bbd, 0x1552c2: 0x1552e3, 0x1561d5: 0x1561f6,
+      0x15623d: 0x15625e, 0x15626b: 0x15628c, 0x156acf: 0x156af0, 0x156fb8: 0x156fd9, 0x1575d1: 0x1575f2,
+      0x157637: 0x157658, 0x157e7d: 0x157e9e, 0x154208: 0x15424d, 0x15452a: 0x15456f}
+def A(a): return FR[a] if TAG == 'fr' else a
+
 # Entry hooks: C inserted at the top of a function, before its first instruction.
 HOOKS = {
     # Manual-lookup copy protection screen ("flesh ratio factor"). Returns EAX=1 when the
     # answer is right; the caller (0x11024e) then continues into the game. Skipped unless
     # QUAR_COPYPROT=1.
-    0x147c44: 'if (rt_skip_copyprot) { R[0] = 1; RET(0); return; }',
+    A(0x147c44): 'if (rt_skip_copyprot) { R[0] = 1; RET(0); return; }',
 }
 # Idle points: heads of loops that only poll a timer tick counter, the keyboard or the voice stream.
 # The generated code sleeps briefly there (rt_idle) instead of spinning a host core.
-IDLE = {0x110784, 0x1133c9,           # wait for a key (kbhit loop)
+IDLE = set(map(A, {0x110784, 0x1133c9,           # wait for a key (kbhit loop)
         0x12ae8e,                     # wait for a key or a tick timeout
         0x14a37e,                     # wait 3 ticks
         0x14b289,                     # wait for the streamed voice to finish
-        0x14b5fa, 0x14b6a0, 0x14b75b} # FLI players: wait for the next frame's tick
+        0x14b5fa, 0x14b6a0, 0x14b75b})) # FLI players: wait for the next frame's tick
 
 # In-game (driving) key handler, called once per game frame: tells the controller code that buttons
 # should map to driving controls rather than menu keys.
-HOOKS[0x12cb64] = 'pad_game_frame();'
+HOOKS[A(0x12cb64)] = 'pad_game_frame();'
 
 # HMI SOS API entry points, emulated in runtime/rt_snd.c (value = bytes the callee pops).
 for _a, _n in {0x155194: 0, 0x15532d: 8, 0x155b9c: 0, 0x1552c2: 0, 0x1561d5: 0, 0x15623d: 0,
                0x15626b: 0x10, 0x156acf: 0, 0x156fb8: 0, 0x1575d1: 0, 0x157637: 0, 0x157e7d: 0,
                0x154208: 8, 0x15452a: 0}.items():
-    HOOKS[_a] = 'if (snd_hle(0x%x)) { RET(%d); return; }' % (_a, _n)
+    HOOKS[A(_a)] = 'if (snd_hle(0x%x)) { RET(%d); return; }' % (_a, _n)   # rt_snd.c names calls by the English address
 
 class Emitter:
     """Emits one function (or SMC region) body."""
@@ -308,14 +325,14 @@ class Emitter:
             if t <= cur: return '{ IRQCHK(); goto L_%x; }' % t
             return 'goto L_%x;' % t
         if incode(t) and (t in entries):
-            return '{ f_%08x(); return; }' % t
+            return '{ %s_%08x(); return; }' % (TAG, t)
         if incode(t):
             return 'rt_unimpl(0x%x, "jump outside function to %08x");' % (cur, t)
         return 'rt_unimpl(0x%x, "jump to non-code %08x");' % (cur, t)
 
     def call_direct(self, t, nxt):
         if incode(t) and t in entries:
-            return ['CALLF(f_%08x, 0x%xu);' % (t, nxt)]
+            return ['CALLF(%s_%08x, 0x%xu);' % (TAG, t, nxt)]
         return ['CALLD(0x%xu, 0x%xu);' % (t, nxt)]
 
     def insn(self, i):
@@ -601,7 +618,7 @@ chunks = collections.defaultdict(list)
 CHUNK = 60
 unimpl = collections.Counter()
 for k, e in enumerate(funcs):
-    em = Emitter('f_%08x' % e, [e])
+    em = Emitter('%s_%08x' % (TAG, e), [e])
     lines = em.emit()
     for l in lines:
         if 'rt_unimpl' in l: unimpl[l.split('"')[1].split(' ')[0]] += 1
@@ -623,38 +640,35 @@ for t in region_eps:
     else: groups.append([t])
 region_src = []
 for g in groups:
-    name = 'r_%08x' % g[0]
+    name = '%s_r%08x' % (TAG, g[0])
     em = Emitter(name, g, is_region=True)
     region_src.append('\n'.join(em.emit()))
     regions.append((min(em.body), max(a + em.body[a].size for a in em.body), name))
 
-hdr = '#include "../runtime/rt.h"\n#include "funcs.h"\n'
+hdr = '#include "../../runtime/rt.h"\n#include "funcs.h"\n'
 for k, src in chunks.items():
     open(os.path.join(OUT, 'code_%03d.c' % k), 'w').write(hdr + '\n\n'.join(src) + '\n')
 open(os.path.join(OUT, 'regions.c'), 'w').write(hdr + '\n\n'.join(region_src) + '\n')
 with open(os.path.join(OUT, 'funcs.h'), 'w') as f:
     f.write('#pragma once\n')
-    for e in funcs: f.write('void f_%08x(void);\n' % e)
+    for e in funcs: f.write('void %s_%08x(void);\n' % (TAG, e))
     for lo, hi, n in regions: f.write('void %s(uint32_t ep);\n' % n)
-with open(os.path.join(OUT, 'table.c'), 'w') as f:
-    f.write(hdr)
-    f.write('const struct fentry FUNCS[] = {\n')
-    for e in funcs: f.write('  {0x%x, f_%08x},\n' % (e, e))
-    f.write('};\nconst int NFUNCS = %d;\n' % len(funcs))
-    f.write('const struct rentry REGIONS[] = {\n')
-    for lo, hi, n in regions: f.write('  {0x%x, 0x%x, %s},\n' % (lo, hi, n))
-    f.write('};\nconst int NREGIONS = %d;\n' % len(regions))
-    f.write('const uint32_t GUEST_ENTRY = 0x%x;\n' % entry)
 # FNV-1a 64 of the translated executable: the launcher only accepts a disc with this exact SKIPIT.EXE
 exe_bytes = open(sys.argv[1], 'rb').read()
 h = 0xcbf29ce484222325
 for b in exe_bytes:
     h = ((h ^ b) * 0x100000001b3) & 0xffffffffffffffff
-with open(os.path.join(OUT, 'image_info.h'), 'w') as f:
-    f.write('#define GUEST_EXE_HASH 0x%016xull\n#define GUEST_EXE_SIZE %d\n' % (h, len(exe_bytes)))
-    f.write('#define GUEST_REBASE 0x%x\n' % REBASE)
-    f.write('#define GUEST_ESP 0x%x\n' % (le.objs[le.esp_obj-1]['base'] + le.esp))
-    f.write('#define OBJ2_BASE 0x%x\n#define OBJ3_BASE 0x%x\n' % (le.objs[1]['base'], le.objs[2]['base']))
+with open(os.path.join(OUT, 'table.c'), 'w') as f:
+    f.write(hdr)
+    f.write('static const struct fentry FUNCS[] = {\n')
+    for e in funcs: f.write('  {0x%x, %s_%08x},\n' % (e, TAG, e))
+    f.write('};\n')
+    f.write('static const struct rentry REGIONS[] = {\n')
+    for lo, hi, n in regions: f.write('  {0x%x, 0x%x, %s},\n' % (lo, hi, n))
+    f.write('};\n')
+    f.write('const struct guest_image IMAGE_%s = {"%s", 0x%016xull, %d, 0x%x, 0x%x, 0x%x, 0x%x,\n'
+            '    FUNCS, %d, REGIONS, %d};\n' % (TAG, TAG, h, len(exe_bytes), REBASE, entry,
+            le.objs[le.esp_obj-1]['base'] + le.esp, DB, len(funcs), len(regions)))
 
 print('functions %d, regions %d (%s), jump tables %d' % (len(funcs), len(regions), ', '.join('%s %x-%x' % (n, lo, hi) for lo, hi, n in regions), len(jump_tables)))
 print('instructions covered: %d' % len(seen))

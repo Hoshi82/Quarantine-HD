@@ -1,5 +1,6 @@
 // Launcher: pick the disc image, change settings, start the game. Mouse, keyboard and controller.
 #ifdef USE_SDL
+#include "rt.h"
 #include "disc.h"
 #include <SDL3/SDL.h>
 #include <stdio.h>
@@ -68,7 +69,7 @@ static void check_disc(void) {
         status_ok = 1;
         if (disc_kind() == SRC_FOLDER) snprintf(status, sizeof status, "Extracted game folder - %s",
                                                 disc_has_music() ? "music found" : "no music tracks");
-        else snprintf(status, sizeof status, "Quarantine CD found - %s",
+        else snprintf(status, sizeof status, "Quarantine %sCD found - %s", IMG == &IMAGE_fr ? "French " : "",
                       disc_has_music() ? "with CD music" : "no music tracks in this image");
     } else { status_ok = 0; snprintf(status, sizeof status, "%s", err); }
 }
@@ -302,7 +303,7 @@ int launcher_run(SDL_Window *w, SDL_Renderer *r, const char *initial_error) {
         SDL_UnlockMutex(dlg_mx);
         if (start) {
             char dest[1100], err[512] = "";
-            snprintf(dest, sizeof dest, "%sdata", cfg_dir());
+            snprintf(dest, sizeof dest, "%sdata%s", cfg_dir(), IMG == &IMAGE_fr ? "-fr" : "");   // same folder as rt_sys.c
             if (disc_install(dest, progress, 0, err, sizeof err) == 0) { cfg_save(); return 1; }
             snprintf(status, sizeof status, "Install failed: %s", err); status_ok = 0; start = 0;
         }

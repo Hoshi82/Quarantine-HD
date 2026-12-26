@@ -4,7 +4,6 @@
 #include "rt.h"
 #include "sys.h"
 #include "disc.h"
-#include "../gen/image_info.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -820,7 +819,7 @@ void sys_init(int argc, char **argv) {
     // PSP: command tail, env selector, DOS/4GW extension (+0x5c = top of program memory)
     WR16(PSP_LIN, 0x20cd);
     WR16(PSP_LIN + 0x2c, SEL_ENV);
-    WR32(PSP_LIN + 0x5c, OBJ3_BASE + 0x30000);
+    WR32(PSP_LIN + 0x5c, IMG->data_base + 0x30000);
     WR8(PSP_LIN + 0x80, 0); WR8(PSP_LIN + 0x81, 0x0d);
     const char *env[] = {"COMSPEC=C:\\COMMAND.COM", "PATH=C:\\", "BLASTER=", 0};
     uint32_t p = ENV_LIN;
@@ -875,19 +874,20 @@ void sys_init(int argc, char **argv) {
         }
 #endif
         if (!ok) rt_fatal("%s\n(start the game without QUAR_HEADLESS to choose a disc image)", err[0] ? err : "no disc image configured");
-        char dest[1100]; snprintf(dest, sizeof dest, "%sdata", cfg_dir());
+        // English keeps the folder names of earlier releases; the French CD gets its own data and saves
+        char dest[1100]; snprintf(dest, sizeof dest, "%sdata%s", cfg_dir(), IMG == &IMAGE_fr ? "-fr" : "");
         if (disc_kind() == SRC_IMAGE) {
             if (disc_install(dest, 0, 0, err, sizeof err)) rt_fatal("installing the game files: %s", err);
             snprintf(data_dir, sizeof data_dir, "%s", dest);
         } else snprintf(data_dir, sizeof data_dir, "%s", disc_data_dir());
     }
+    guest_load_exe(data_dir);      // the program itself comes from the player's copy of the game (sets IMG)
     if (getenv("QUAR_SAVE")) snprintf(save_dir, sizeof save_dir, "%s", getenv("QUAR_SAVE"));
-    else snprintf(save_dir, sizeof save_dir, "%ssave", cfg_dir());
+    else snprintf(save_dir, sizeof save_dir, "%ssave%s", cfg_dir(), IMG == &IMAGE_fr ? "-fr" : "");
     mkdir(save_dir, 0755);
     no_vsync = !cfg.framecap;
     rt_skip_copyprot = !cfg.copyprot;
     LOG("data %s, saves %s, config %s\n", data_dir, save_dir, cfg_dir());
-    guest_load_exe(data_dir);      // the program itself comes from the player's copy of the game
 
 #ifdef USE_SDL
     if (!headless) {

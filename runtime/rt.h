@@ -234,11 +234,14 @@ void rt_idiv1(uint32_t v, int sz);
 typedef void (*gfn)(void);
 struct fentry { uint32_t addr; gfn fn; };
 struct rentry { uint32_t lo, hi; void (*fn)(uint32_t); };
-extern const struct fentry FUNCS[];
-extern const int NFUNCS;
-extern const struct rentry REGIONS[];
-extern const int NREGIONS;
-extern const uint32_t GUEST_ENTRY;
+// One recompiled SKIPIT.EXE (gen/<tag>/table.c): the English and French CDs each have their own.
+struct guest_image {
+    const char *tag; uint64_t hash; uint32_t size, rebase, entry, esp, data_base;
+    const struct fentry *funcs; int nfuncs; const struct rentry *regions; int nregions;
+};
+extern const struct guest_image IMAGE_en, IMAGE_fr;
+extern const struct guest_image *IMG;               // the one matching the player's disc
+const struct guest_image *image_for(uint64_t exe_hash);   // 0 if no build matches
 void rt_dispatch(uint32_t addr);        // return address already pushed
 // shadow return stack: a `ret` whose popped address differs from what the matching call pushed
 // is really a jump (push addr; ret) and is routed through the dispatcher.

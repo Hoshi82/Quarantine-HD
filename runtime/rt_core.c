@@ -83,12 +83,16 @@ void rt_trace_dump(FILE *f) {
 #ifdef RT_DEBUG
 void rt_fn_enter(uint32_t a) {
     rt_trace(a);
-    if (ESP < 0x180000 || ESP > MEM_SIZE) rt_fatal("bad ESP %08x entering %08x", ESP, a);
+    if (ESP < IMG->data_base || ESP > MEM_SIZE) rt_fatal("bad ESP %08x entering %08x", ESP, a);
 }
 #endif
 // ---------------------------------------------------------------- dispatch
+const struct guest_image *IMG = &IMAGE_en;
+const struct guest_image *image_for(uint64_t h) {
+    return h == IMAGE_en.hash ? &IMAGE_en : h == IMAGE_fr.hash ? &IMAGE_fr : 0;
+}
 static gfn lookup(uint32_t a) {
-    int lo = 0, hi = NFUNCS - 1;
+    const struct fentry *FUNCS = IMG->funcs; int lo = 0, hi = IMG->nfuncs - 1;
     while (lo <= hi) {
         int mid = (lo + hi) / 2;
         if (FUNCS[mid].addr == a) return FUNCS[mid].fn;
@@ -98,14 +102,14 @@ static gfn lookup(uint32_t a) {
 }
 
 static inline void esp_check(uint32_t a) {
-    if (ESP < 0x180000 || ESP > MEM_SIZE) rt_fatal("bad ESP %08x on dispatch to %08x", ESP, a);
+    if (ESP < IMG->data_base || ESP > MEM_SIZE) rt_fatal("bad ESP %08x on dispatch to %08x", ESP, a);
 }
 void rt_dispatch(uint32_t a) {
     rt_trace(a); esp_check(a);
     gfn f = lookup(a);
     if (f) { f(); return; }
-    for (int k = 0; k < NREGIONS; k++)
-        if (a >= REGIONS[k].lo && a < REGIONS[k].hi) { REGIONS[k].fn(a); return; }
+    for (int k = 0; k < IMG->nregions; k++)
+        if (a >= IMG->regions[k].lo && a < IMG->regions[k].hi) { IMG->regions[k].fn(a); return; }
     if (a >= MAGIC_BASE) { sys_magic(a); return; }
     rt_fatal("dispatch to unknown address %08x (guest %08x)", a, a - 0x100000);
 }
@@ -124,8 +128,8 @@ void rt_dispatch_tail_noret(uint32_t off) {
     gfn f = lookup(off);
     if (f) { f(); return; }
     if (off >= MAGIC_BASE) { sys_magic(off); return; }
-    for (int k = 0; k < NREGIONS; k++)
-        if (off >= REGIONS[k].lo && off < REGIONS[k].hi) { REGIONS[k].fn(off); return; }
+    for (int k = 0; k < IMG->nregions; k++)
+        if (off >= IMG->regions[k].lo && off < IMG->regions[k].hi) { IMG->regions[k].fn(off); return; }
     rt_fatal("far jump to unknown %08x", off);
 }
 // Interrupt delivery: an iret that returns to MAGIC_IRQRET ends the interrupt, however deep the
