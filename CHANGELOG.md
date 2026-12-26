@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.1
+
+- **Fixed: the game froze on the GameTek/title screen** on Windows and Linux (Steam Deck included) and
+  only moved while the window was being dragged or alt-tabbed (#1). Waiting for the screen's vsync on a
+  60 Hz display took longer than a 70 Hz frame, so the game itself got no time to run. The picture is now
+  presented without waiting for vsync (the game is still limited to 70 Hz), and a slow present can no
+  longer starve the game. This also gives the game more time on every system, which may help with menu
+  input and screens that appeared incomplete (#2).
+
 ## 0.1.0 — first release
 
 The whole game runs natively: the DOS executable is translated to C, with no emulator.

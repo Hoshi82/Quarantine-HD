@@ -121,7 +121,7 @@ They download SDL3 (version pinned in the scripts) into `release/cache/`. The ve
 **Environment knobs** (for development; they override the launcher): `QUAR_DATA` (use this folder of game
 files as is), `QUAR_SAVE` (save folder), `QUAR_CDAUDIO` (music folder with `QUAR_DATA`), `QUAR_CONFIG_DIR`
 (settings folder), `QUAR_LAUNCHER_TEST` (scripted launcher input, see `rt_launcher.c`), `QUAR_HEADLESS=1`,
-`QUAR_DUMP=<dir>` (frame dumps), `QUAR_KEYS="ms:scancode,..."` (scripted input), `QUAR_SHOT="frame:file.bmp"`
+`QUAR_DUMP=<dir>` (frame dumps, every 35th frame or every `QUAR_DUMPEVERY=n`), `QUAR_KEYS="ms:scancode,..."` (scripted input), `QUAR_SHOT="frame:file.bmp"`
 (window screenshot), `QUAR_VERBOSE=1`, `QUAR_MAXFRAMES=n`, `QUAR_COPYPROT=1` (show the manual-lookup
 copy-protection screen; skipped by default), `QUAR_NOSOUND=1` (mute sound effects), `QUAR_SNDDUMP=file.wav`
 (headless: write the effects mix to a WAV), `QUAR_NOVSYNC=1` (don't pace page flips to 70 Hz),

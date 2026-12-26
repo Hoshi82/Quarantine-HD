@@ -693,10 +693,12 @@ static void present(void) {
     }
     if (watch_addr && frame_count % 35 == 0)   // QUAR_WATCH=hexaddr: log a guest dword twice a second
         fprintf(stderr, "[watch %.2fs] %08x = %d\n", now_s() - t_start, watch_addr, (int32_t)RD32(watch_addr));
-    if (dump_dir && (frame_count % 35 == 0)) {
+    static int dump_every = -1;                       // QUAR_DUMPEVERY=n: dump every n-th frame (default 35)
+    if (dump_every < 0) { dump_every = getenv("QUAR_DUMPEVERY") ? atoi(getenv("QUAR_DUMPEVERY")) : 35; if (dump_every < 1) dump_every = 1; }
+    if (dump_dir && (frame_count % dump_every == 0)) {
         char p[1024]; snprintf(p, sizeof p, "%s/frame_%05d.ppm", dump_dir, frame_count);
         FILE *f = fopen(p, "wb");
-        if (f) { fprintf(f, "P6 320 %d 255\n", scr_h);
+        if (f) { fprintf(f, "P6 320 %d 255\n", scr_h);   /* height can be 200 or 240 */
                  for (int k = 0; k < 320 * scr_h; k++) { uint32_t c = framebuf[k]; fputc(c >> 16, f); fputc(c >> 8, f); fputc(c, f); }
                  fclose(f); }
     }
@@ -763,7 +765,11 @@ void sys_host_tick(void) {
         while (bios_tick_acc >= 1) { WR32(0x46c, RD32(0x46c) + 1); bios_tick_acc -= 1; }
     }
     while (keypos < nkeys && t - t_start >= keyscript[keypos].t) { kb_push(keyscript[keypos].sc); keypos++; }
-    if (t - last_present >= 1.0 / 70) { last_present = t; present(); }
+    if (t - last_present >= 1.0 / 70) {
+        present();
+        // A present slower than a frame (software GL, busy GPU) must not starve the game: start the next interval after it.
+        double e = now_s(); last_present = e - t > 1.0 / 70 ? e : t;
+    }
 }
 
 static void *timer_thread(void *arg) {
@@ -841,7 +847,10 @@ void sys_init(int argc, char **argv) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) rt_fatal("SDL_Init: %s", SDL_GetError());
         win = SDL_CreateWindow("Quarantine", 1280, 960, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
         ren = SDL_CreateRenderer(win, NULL);
-        SDL_SetRenderVSync(ren, 1);
+        // No vsync: present() runs at 70 Hz from the timer, and a vsync wait of 16.7 ms on a 60 Hz screen took
+        // all of the game's time (it froze on the title on Windows/Linux, ran while unfocused). The guest's own
+        // page flips are paced to 70 Hz in vga_flip.
+        SDL_SetRenderVSync(ren, 0);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, 320, 240);
         SDL_PumpEvents();
         const bool *ks = SDL_GetKeyboardState(NULL);
