@@ -150,3 +150,7 @@ copy-protection screen; skipped by default), `QUAR_NOSOUND=1` (mute sound effect
   voice stream) are listed in `IDLE` in recomp.py and sleep 0.5 ms per pass. Because the frame's idle time
   now sits in the flip, keyboard interrupts are held until mid-frame: the menus call `kbhit()` (which
   consumes the key) at the top of their loop and check Enter/arrows later in the frame.
+
+## License
+The project's own code and documentation are under the MIT license (see `LICENSE`). The game itself is not:
+its executable, data and music stay with their rights holders and come from your own disc.
