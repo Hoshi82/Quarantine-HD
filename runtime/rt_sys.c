@@ -196,8 +196,23 @@ static uint8_t vga_in(uint32_t port) {
     case 0x3c9: { uint8_t v = dac[dac_ridx][dac_rcomp]; if (++dac_rcomp == 3) { dac_rcomp = 0; dac_ridx++; } return v; }
     case 0x3da: {
         att_flip = 0;
-        double ph = fmod((now_s() - retrace_t0) * 70.0, 1.0);
-        return ph > 0.9 ? 0x09 : (ph > 0.75 ? 0x01 : 0x00);
+        // A palette fade polls bit 3. If an HD capture or scheduler delay
+        // spans the whole retrace pulse, report the missed edge once.
+        // Limit this to consecutive polls, never the first read after a gap.
+        static double last_poll, stable_since;
+        static int previous;
+        double t = now_s() - retrace_t0;
+        double ph = fmod(t * 70.0, 1.0);
+        int blank = ph > 0.9;
+        if (t - last_poll > 0.1 || blank != previous)
+            stable_since = t;
+        else if (t - stable_since >= 1.0 / 70) {
+            blank = !blank;
+            stable_since = t;
+        }
+        previous = blank;
+        last_poll = t;
+        return blank ? 0x09 : (ph > 0.75 ? 0x01 : 0x00);
     }
     case 0x3cc: return 0x63;
     }
@@ -260,7 +275,10 @@ static void vga_render(void) {
             framebuf[y * SCR_W + x] = pal[c];
         }
     }
-    hd_active = h == 200 && pitch == 80 && hd_render(framebuf, pal, hd_indices);
+    // Esc sets the pause request before fading the last driving page.
+    // Let the VGA palette update without rebuilding a stale 3D view.
+    int menu = ui_context != UI_NONE || (IMG == &IMAGE_en && RD16(0x19393c));
+    hd_active = !menu && h == 200 && pitch == 80 && hd_render(framebuf, pal, hd_indices);
 }
 
 // ================================================================ ports
@@ -888,7 +906,7 @@ void sys_init(int argc, char **argv) {
 #ifdef USE_SDL
     if (!headless) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) rt_fatal("SDL_Init: %s", SDL_GetError());
-        win = SDL_CreateWindow("Quarantine HD 0.3.0 | F12 Options", 1280, 960, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+        win = SDL_CreateWindow("Quarantine HD " QUAR_VERSION " | F12 Options", 1280, 960, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
         ren = SDL_CreateRenderer(win, NULL);
         SDL_SetRenderVSync(ren, 0);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, 320, 240);
