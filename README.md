@@ -1,8 +1,8 @@
 # Quarantine HD
 
-**Windows x64 · Version 0.3.0 · Requires your own English DOS CD**
+**Windows x64 · Requires your own English DOS CD**
 
-[Download Quarantine HD 0.3.0 for Windows](https://github.com/Hoshi82/Quarantine-HD/releases/download/v0.3.0/Quarantine-HD-0.3.0-Windows-x64.zip) · [Release notes](https://github.com/Hoshi82/Quarantine-HD/releases/tag/v0.3.0) · [Controls](#controls) · [Build from source](#build-from-source)
+[Download the latest Windows release](https://github.com/Hoshi82/Quarantine-HD/releases/latest) · [Release history](https://github.com/Hoshi82/Quarantine-HD/releases) · [Controls](#controls) · [Build from source](#build-from-source)
 
 Drive the streets of Kemo City with a higher-resolution 3D view, a live minimap and quicksaves. Quarantine HD is an unofficial fork of [Second Save’s native recompilation](https://github.com/second-save/quarantine-recomp) of *Quarantine* (1994). The HD renderer redraws the world at your chosen resolution while keeping the original cockpit, sprites, textures and menus. You can switch back to the original view during play.
 
@@ -10,7 +10,7 @@ Drive the streets of Kemo City with a higher-resolution 3D view, a live minimap 
 
 ## Install and play
 
-1. Download the **Windows x64 ZIP** above. GitHub’s automatic source archives are for developers.
+1. Open the latest release above and download **Quarantine-HD-…-Windows-x64.zip** under **Assets**. GitHub’s automatic source archives are for developers.
 2. Extract the whole ZIP into a new folder. Keep **SDL3.dll** beside **Quarantine-HD.exe**.
 3. Run **Quarantine-HD.exe**. Drag your disc image onto the launcher or select it with the disc image control. For CUE/BIN, select the **.cue** file.
 4. Choose **Start game**. The first launch installs the game data in your user folder. Keep the image accessible for disc detection and CD music.
@@ -20,10 +20,10 @@ No DOS emulator, compiler or Python installation is needed to play the Windows r
 
 ### Which disc works?
 
-| Edition or format | Support in Quarantine HD 0.3.0 |
+| Edition or format | Support in Quarantine HD |
 | --- | --- |
 | English DOS CD, SKIPIT.EXE of 572,501 bytes | Supported. The program checks the executable against the known English version. |
-| French DOS CD, SKIPIT.EXE of 576,505 bytes | Use [Second Save v0.2.0](https://github.com/second-save/quarantine-recomp/releases/tag/v0.2.0). The HD renderer and save hooks currently target English game addresses. |
+| French DOS CD, SKIPIT.EXE of 576,505 bytes | Use [Second Save’s latest release](https://github.com/second-save/quarantine-recomp/releases/latest). The HD renderer and save hooks currently target English game addresses. |
 | CUE + BIN | Tested with the English CD. Keep every referenced BIN beside the CUE for CD audio. |
 | Nero NRG | Supported by the disc reader. Music requires audio tracks in the image. |
 | ISO | Data only. Standard ISO images have no CD audio tracks. |
