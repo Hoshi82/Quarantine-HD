@@ -25,6 +25,10 @@ if sys.argv[1] == '--stub':
     open(os.path.join(sys.argv[2], 'table.c'), 'w').write('#include "../../runtime/rt.h"\n'
         'const struct guest_image IMAGE_%s = {"%s"};\n' % (sys.argv[3], sys.argv[3]))
     sys.exit(0)
+import hashlib
+from pathlib import Path
+if hashlib.sha256(Path(sys.argv[1]).read_bytes()).hexdigest() != '27039b622c990d9e56fbc3c5213137828550f3b6c4e0534a29870eec0e024ba1':
+    sys.exit('Quarantine HD requires the supported English DOS CD version of SKIPIT.EXE.')
 le = LE(sys.argv[1], REBASE)
 OUT = sys.argv[2]
 os.makedirs(OUT, exist_ok=True)
@@ -673,3 +677,27 @@ with open(os.path.join(OUT, 'table.c'), 'w') as f:
 print('functions %d, regions %d (%s), jump tables %d' % (len(funcs), len(regions), ', '.join('%s %x-%x' % (n, lo, hi) for lo, hi, n in regions), len(jump_tables)))
 print('instructions covered: %d' % len(seen))
 print('unimplemented sites:', unimpl.most_common(40))
+
+# HD hooks depend on exact English game addresses. Modify local output only.
+for name in ('code_000.c','code_006.c','code_009.c','code_014.c','code_016.c'):
+    f = Path(OUT)/name
+    code = f.read_text()
+    hooks={"code_009.c":("130dc8","130e3c"),"code_014.c":("13b9c0","13bc0c","13c0bc","13c514"),"code_016.c":("144184",)}
+    # Route UI key presses at the menu poll, outside the destructive idle check.
+    ui={"code_006.c":{"12ab42":1,"12ac12":-1,"12acd7":0,"12acdc":1,"12ab97":0},
+        "code_000.c":{"111084":2,"111367":-1,"1110ab":0}}
+    for addr,state in ui.get(f.name,{}).items():
+     entry='L_'+addr+':'
+     if code.count(entry)!=1: raise RuntimeError("Missing menu hook "+addr)
+     code=code.replace(entry,entry+' {extern void ui_state(int); ui_state('+str(state)+');}')
+    if f.name=="code_016.c":
+     if code.count('L_142801:')!=1: raise RuntimeError("Missing billboard hook")
+     code=code.replace('L_142801:', 'L_142801: { extern void hd_scene(uint32_t); hd_scene(0x142801); }')
+    if f.name=="code_000.c":
+     if code.count('L_1104cc:')!=1: raise RuntimeError("Missing quicksave hook")
+     code=code.replace('L_1104cc:', 'L_1104cc:\n'+(Path(__file__).resolve().parents[1]/'runtime/quick_hook.h').read_text())
+    for addr in hooks.get(f.name,()):
+     entry='FN_ENTER(0x'+addr+');'
+     if code.count(entry)!=1: raise RuntimeError("Missing or duplicate HD hook "+addr)
+     code=code.replace(entry,entry+' extern void hd_scene(uint32_t); hd_scene(0x'+addr+');')
+    f.write_text(code)

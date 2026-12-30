@@ -1,3 +1,14 @@
+# Quarantine HD 0.3.0
+
+First Windows x64 release of the HD fork, based on Second Save 0.2.0. Requires the English DOS CD.
+
+- Added HD world rendering up to 2160p, depth testing and optional frame interpolation.
+- Separated presentation from game timing and added VSync, frame caps and an FPS counter.
+- Added F12 options, the driving minimap, quicksave, quickload and CD track controls.
+- Updated input handling, passenger displays, vehicle drawing and shutdown.
+
+---
+
 # Changelog
 
 ## 0.2.0

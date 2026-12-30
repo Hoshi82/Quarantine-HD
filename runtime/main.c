@@ -13,6 +13,8 @@ int main(int argc, char **argv) {
     extern int rt_verbose; rt_verbose = getenv("QUAR_VERBOSE") != 0;
     MEM = calloc(1, MEM_SIZE + 16);
     sys_init(argc, argv);
+    extern int run_display(void);
+    if(run_display()) return 0;
     ESP = IMG->esp;
     PUSH32(MAGIC_FARRET);
     rt_dispatch_tail_noret(IMG->entry);

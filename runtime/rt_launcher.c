@@ -48,8 +48,8 @@ static void background(void) {
     SDL_RenderClear(ren);
     SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND);
     for (int i = 0; i < 6; i++) rect(0, 118 + i * 2, W, 1, (col){242, 177, 52, (Uint8)(60 - i * 10)});
-    text_c(40, 6, AMBER, "QUARANTINE");
-    text_c(98, 1, DIM, "1994 DOS game - native recompilation");
+    text_c(40, 6, AMBER, "QUARANTINE HD");
+    text_c(98, 1, DIM, "English DOS CD edition - native recompilation");
 }
 
 // ---------------------------------------------------------------- state
@@ -98,7 +98,7 @@ static void use_path(const char *p) {
 typedef struct { const char *label; int *val; int lo, hi, step; const char *const *names; } setting;
 static const char *const n_display[] = {"Window", "Fullscreen"}, *const n_scale[] = {"Sharp", "Smooth", "Crisp", "CRT", "Scale4x"},
                   *const n_aspect[] = {"4:3 (CRT)", "Square pixels"},
-                  *const n_limit[] = {"Off", "70 Hz"}, *const n_cp[] = {"Skip", "Show"},
+                  *const n_cp[] = {"Skip", "Show"},
                   *const n_launch[] = {"Skip", "Show"};
 static setting settings[] = {
     {"Display", &cfg.fullscreen, 0, 1, 1, n_display},
@@ -106,7 +106,7 @@ static setting settings[] = {
     {"Aspect ratio", &cfg.square, 0, 1, 1, n_aspect},
     {"Music volume", &cfg.music, 0, 100, 10, 0},
     {"Effects volume", &cfg.sfx, 0, 100, 10, 0},
-    {"Frame limit", &cfg.framecap, 0, 1, 1, n_limit},
+    {"FPS limit", &cfg.fps_index, 0, FPS_COUNT-1, 1, fps_labels},
     {"Copy protection", &cfg.copyprot, 0, 1, 1, n_cp},
     {"Launcher at startup", &cfg.launcher, 0, 1, 1, n_launch},
 };

@@ -23,3 +23,15 @@ __pycache__/
 .DS_Store
 dist/
 release/cache/
+
+*.cue
+*.bin
+*.iso
+*.exe
+*.dll
+*.o
+*.ini
+*.zip
+*.QSV
+*.bmp
+data/

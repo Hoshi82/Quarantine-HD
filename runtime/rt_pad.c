@@ -34,7 +34,9 @@ extern int rt_verbose;
 void sys_key(uint8_t sc, int down);
 
 static double last_game_frame = -1;
+unsigned driving_tick;
 void pad_game_frame(void) {
+    driving_tick++;
     struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t);
     last_game_frame = t.tv_sec + t.tv_nsec * 1e-9;
 }

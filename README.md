@@ -1,161 +1,96 @@
-# Quarantine (1994, DOS) — static recompilation
+# Quarantine HD
 
-The DOS CD version's `SKIPIT.EXE` (Watcom C/C++32, DOS/4GW) is translated instruction-by-instruction
-into C and linked against a small runtime that emulates DOS, DPMI, VGA Mode X, the PIT/PIC, the keyboard
-and an MSCDEX CD-ROM drive with CD audio. The result is a native program; no emulator is involved.
+**Windows x64 · Version 0.3.0 · Requires your own English DOS CD**
 
-**This repository and the downloads contain no game data.** You need your own copy of the Quarantine DOS
-CD-ROM; the program loads the game from your disc image.
+[Download Quarantine HD 0.3.0 for Windows](https://github.com/Hoshi82/Quarantine-HD/releases/download/v0.3.0/Quarantine-HD-0.3.0-Windows-x64.zip) · [Release notes](https://github.com/Hoshi82/Quarantine-HD/releases/tag/v0.3.0) · [Controls](#controls) · [Build from source](#build-from-source)
 
-## Download and play
-Get the latest build for your system from the [Releases page](https://github.com/second-save/quarantine-recomp/releases):
+Drive the streets of Kemo City with a higher-resolution 3D view, a live minimap and quicksaves. Quarantine HD is an unofficial fork of [Second Save’s native recompilation](https://github.com/second-save/quarantine-recomp) of *Quarantine* (1994). The HD renderer redraws the world at your chosen resolution while keeping the original cockpit, sprites, textures and menus. You can switch back to the original view during play.
 
-| System | File | Notes |
-|---|---|---|
-| Windows 10/11 (x64) | `Quarantine-<version>-Windows-x64.zip` | run `Quarantine.exe`; on the SmartScreen warning choose *More info → Run anyway* |
-| macOS 11+ (Apple silicon and Intel) | `Quarantine-<version>-macOS.zip` | first launch: right-click `Quarantine.app` → *Open* (or *System Settings → Privacy & Security → Open Anyway*) |
-| Linux x86-64 (glibc 2.35+) | `Quarantine-<version>-Linux-x64.tar.gz` | run `./Quarantine` in the extracted folder |
+![Driving through Kemo City with the minimap and optional FPS counter in the upper left](docs/driving.png)
 
-**You need a disc image of the Quarantine DOS CD** made from your own disc:
+## Install and play
 
-| Format | Game | CD music |
-|---|---|---|
-| `.cue` + `.bin` (ImgBurn, cdrdao, CDRWIN, ...) | yes | yes |
-| Nero `.nrg` | yes | yes |
-| `.iso` | yes | no (an ISO holds only the data track) |
+1. Download the **Windows x64 ZIP** above. GitHub’s automatic source archives are for developers.
+2. Extract the whole ZIP into a new folder. Keep **SDL3.dll** beside **Quarantine-HD.exe**.
+3. Run **Quarantine-HD.exe**. Drag your disc image onto the launcher or select it with the disc image control. For CUE/BIN, select the **.cue** file.
+4. Choose **Start game**. The first launch installs the game data in your user folder. Keep the image accessible for disc detection and CD music.
+5. Press **F12** during play to change settings. Hold **Shift** while starting the EXE to reopen a skipped launcher.
 
-Two versions of the CD are supported: the **English** CD (`SKIPIT.EXE` of 572,501 bytes) and the **French**
-CD (576,505 bytes). The launcher recognises which one you have and says so if your disc is a different version.
-Each version has its own translated code in the same program.
+No DOS emulator, compiler or Python installation is needed to play the Windows release.
 
-**First start.** The launcher opens: choose **Disc image** and pick your `.cue`/`.nrg`/`.iso` (or drop it on
-the window), then **Start game**. On the first start the game's files (60 MB) are copied from the image into
-your user folder; the music is played straight from the image, so leave it where it is. The image is only
-read, never changed.
+### Which disc works?
 
-**Settings** (in the launcher): window/fullscreen (also F11 in game), picture filter (also F10 in game),
-4:3 or square pixels, music and effects volume, the 70 Hz frame limit, copy protection, and whether the
-launcher shows at startup (if it's off, hold Shift while starting, or run with `--launcher`).
+| Edition or format | Support in Quarantine HD 0.3.0 |
+| --- | --- |
+| English DOS CD, SKIPIT.EXE of 572,501 bytes | Supported. The program checks the executable against the known English version. |
+| French DOS CD, SKIPIT.EXE of 576,505 bytes | Use [Second Save v0.2.0](https://github.com/second-save/quarantine-recomp/releases/tag/v0.2.0). The HD renderer and save hooks currently target English game addresses. |
+| CUE + BIN | Tested with the English CD. Keep every referenced BIN beside the CUE for CD audio. |
+| Nero NRG | Supported by the disc reader. Music requires audio tracks in the image. |
+| ISO | Data only. Standard ISO images have no CD audio tracks. |
 
-Picture filters: **Sharp** (nearest neighbour), **Smooth** (bilinear), **Crisp** (integer upscale, then
-bilinear for the remainder: square pixels of equal size at any window size), **CRT** (scanlines, beam
-bloom, aperture-grille mask; best in fullscreen or a large window), **Scale4x** (AdvMAME edge smoothing).
+Other editions are unverified. If the launcher rejects an image, check its edition and make sure all track files are present.
 
-Settings, the installed data and saved games live in the per-user folder:
-Windows `%APPDATA%\quarantine-recomp\Quarantine\`,
-macOS `~/Library/Application Support/quarantine-recomp/Quarantine/`,
-Linux `~/.local/share/quarantine-recomp/Quarantine/`
-(`config.ini`, `data/`, `save/`; the French CD uses `data-fr/` and `save-fr/`). Delete the folder to start over.
+## F12 options
+
+![F12 options with the frame rate, VSync, interpolation, minimap and sound settings](docs/options.png)
+
+Use the mouse or arrow keys. **Esc** or **F12** resumes play. Changes are saved automatically.
+
+- **Resolution** offers heights of 720, 800, 960, 1080, 1200, 1440, 1620, 1800 and 2160 pixels. At 2160p choose 2880 × 2160 for 4:3 or 3456 × 2160 for square pixels. Side bars preserve the original field of view.
+- **High refresh rates** work best with HD, Sharp and an FPS limit matching your display. Try 144 or 240 with frame interpolation enabled. VSync can limit the output. The simulation still targets 70 steps per second.
+- **Frame interpolation** estimates intermediate driving views. It requires HD and a limit above 70 or Unlimited. The cockpit and menus retain their original timing. Fast turns and newly visible surfaces can show artifacts. Turn it off to reduce visual latency.
+- **FPS counter** shows new game and interpolated frames as FPS. OUT includes repeated presentations. Neither measures the physical monitor refresh rate. To compare, drive the same route with interpolation on and off.
+- **Filters** include Sharp, Smooth, Crisp, CRT and Scale4x. Scale4x uses the original DOS image. If performance drops, lower the resolution or select Sharp.
 
 ## Controls
-Keyboard as in the original. Any SDL3-supported controller (Xbox, PlayStation, Switch Pro, 8BitDo, ...) also
-works and can be plugged in at any time:
 
-| Input | Menus | Driving |
-|---|---|---|
-| Left stick / D-pad | arrows | steer, accelerate, brake |
-| RT / LT | – | accelerate / brake-reverse |
-| A | Enter | fire (Ctrl) |
-| B | Esc | nitro (Tab) |
-| X | – | cycle weapon (Alt) |
-| Y | Space | special item (Space) |
-| LB / RB | – | E / Z |
-| Start | Enter | game menu (Esc) |
-| Back / Select | Esc | map (M) |
-| L3 / R3 | – | horn (Enter) / cycle camera (F1–F3) |
+| Key | Action |
+| --- | --- |
+| F12 | Pause and open or close HD options |
+| F6 / F9 | Quicksave / quickload during gameplay |
+| F7 / F8 | Previous / next CD track from the beginning |
+| F10 / Shift + F10 | Cycle filters / switch HD and original rendering |
+| F11 | Toggle fullscreen |
+| Insert | Show or hide the translucent minimap |
+| Home / Page Up | Cycle map size / zoom through 1×, 2× and 3× |
+| Arrow keys | Steer, accelerate, brake or reverse |
+| Ctrl / Alt | Fire / cycle weapons |
+| Tab / Space | Nitro / special item |
+| Enter / M | Horn / original map |
+| F1–F3 / Esc | Camera views / original game menu |
 
-The driving column applies while the game's in-game key handler is running (hooked at 0x12cb64). Each button
-releases the key it pressed, even if the context changed meanwhile. `QUAR_PADTEST="ms:input:value,..."` drives
-a virtual pad for testing (see `runtime/rt_pad.c`).
+In the weapons shop **F6** still selects Standard. Use Left and Right to browse available items. In the repair shop select Repair and press Enter before changing the amount.
 
-## Building from source
-The translator runs on your machine against your copy of the game, so the generated C (`gen/`) is never
-part of the repository.
+**Gamepad** support uses SDL3. Steer with the left stick or D-pad and use RT / LT for acceleration and braking. A fires, B activates nitro, X cycles weapons and Y uses a special item. Start opens the game menu and Back opens the map. In original menus use the D-pad, A and B.
 
-**1. Install the tools**
+### Reading the minimap
 
-| | |
-|---|---|
-| macOS | `brew install sdl3 python` and the Xcode command-line tools (`xcode-select --install`) |
-| Debian/Ubuntu | `sudo apt install clang make python3 python3-venv pkg-config` plus SDL3 (`libsdl3-dev` on recent releases, otherwise build SDL3 from source) |
-| Windows | build with the release script below (MinGW-w64 in Docker), or MSYS2 with `mingw-w64-x86_64-SDL3` |
+North stays at the top. The yellow arrow marks your taxi. Blue wrenches identify repair shops and red pistols mark weapon shops. A white dot marks a known entrance. Without a dot the marker identifies the map cell. A green diamond marks the passenger destination. When it leaves the map, the green edge arrow points directly toward it.
 
-The translator needs the `capstone` disassembler for Python:
+### Saves, settings and troubleshooting
 
-    python3 -m venv .venv && .venv/bin/pip install capstone
+Open **%APPDATA%\quarantine-recomp\Quarantine** in Windows Explorer. Settings are in **config-hd.ini**, installed files in **data** and saves in **save**. Earlier English builds can share these saves. Back up the save folder before upgrading.
 
-**2. Translate and build.** The build needs only the game's executable from the disc:
+- F6 replaces **QUICK.QSV**. Keep long-term checkpoints in the original Save Game slots. After loading, press a key at GAME PAUSED.
+- If music is silent, check CD music and Music volume in F12 and verify that the image contains audio tracks. Music continues during passenger conversations.
+- Some objects can still pop into view or clip. Later districts and full campaign progression have not been comprehensively tested.
 
-    python3 tools/extract.py --exe-only /path/to/Quarantine.cue   # writes extracted/cd/SKIPIT.EXE
-    python3 tools/extract.py --exe-only /path/to/French.cue extracted/fr   # optional: the French CD
-    make gen PYTHON=.venv/bin/python     # translate each SKIPIT.EXE into C (gen/en, gen/fr), ~10 s
-    make -j8 OPT=-O2                     # build ./quarantine
-    ./quarantine
+## Build from source
 
-If SDL3 isn't found, point the build at it: `make SDL_PREFIX=/path/to/sdl3`. To use gcc: `make CC=gcc`.
-`make gen` translates the English executable from `extracted/cd/` and the French one from `extracted/fr/cd/`;
-a version you don't have gets an empty stub, and the build then refuses that disc. Hook addresses in
-`tools/recomp.py` are the English ones; the `FR` table maps each to its place in the French executable.
-A repository checkout with a full `extracted/` folder (`python3 tools/extract.py <image>`, which also writes
-the music as WAV files) uses it automatically instead of asking for a disc image.
+The tested Windows build uses Python 3.12 with Capstone 5.0.6, LLVM-MinGW 20250613 (UCRT x86_64) and the [SDL3 MinGW development package 3.4.20](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.20). From a clean checkout, supply the English executable from your own disc and the two unpacked tool directories.
 
-**Release packages** (written to `dist/`, after step 2):
+~~~powershell
+python -m pip install capstone==5.0.6
+python release/windows.py "D:\SKIPIT.EXE" "C:\Tools\llvm-mingw-20250613-ucrt-x86_64" "C:\Tools\SDL3-3.4.20"
+~~~
 
-    release/build-macos.sh     # universal Quarantine.app with SDL3.framework (needs Xcode tools)
-    release/build-windows.sh   # Quarantine.exe + SDL3.dll, cross-compiled with MinGW-w64 in Docker
-    release/build-linux.sh     # x86-64 binary + libSDL3.so.0, built on Ubuntu 22.04 in Docker
+The script generates C files locally in **gen**, applies the English HD hooks and creates the Windows ZIP in **dist**. Keep generated files and game data out of commits. The inherited Linux and macOS packaging scripts have not been validated for this HD fork.
 
-They download SDL3 (version pinned in the scripts) into `release/cache/`. The version number comes from
-`VERSION` and shows in the launcher's corner. `release/README-player.txt` is the readme inside the packages.
+## Credits, licenses and rights
 
-**Layout**
-- `tools/extract.py` — CD image extractor (.cue/.bin or .nrg; ISO 9660 + CD audio to WAV; `--exe-only` for the build)
-- `tools/le.py` — LE loader (objects, fixups, rebasing)
-- `tools/recomp.py` — the recompiler: function discovery + x86 → C emitter, writes `gen/`
-- `tools/difftest.py` — differential test of every instruction form against Unicorn
-  (`tools/.venv/bin/python -I tools/difftest.py extracted/cd/SKIPIT.EXE`)
-- `runtime/` — `rt.h` (CPU state, lazy flags, ALU), `rt_core.c` (dispatch, interrupts, string ops, x87),
-  `rt_sys.c` (DOS/DPMI/BIOS, VGA, ports, SDL frontend), `rt_cd.c` (MSCDEX + CD audio),
-  `rt_snd.c` (HMI SOS digital audio: native mixer behind the hooked SOS API), `rt_pad.c` (controllers),
-  `rt_disc.c` (reads .cue/.bin, .nrg, .iso images directly), `rt_le.c` (loads SKIPIT.EXE from the player's
-  files at startup), `rt_config.c` (config.ini), `rt_launcher.c` (launcher), `rt_filter.c` (picture filters),
-  `compat.c` (Windows shims)
-- `release/` — packaging scripts
-- `analysis/` — Ghidra project and exports (not in the repository)
+Quarantine HD is maintained by [Hoshi82](https://github.com/Hoshi82). Thanks to [Second Save](https://github.com/second-save/quarantine-recomp) for the static recompiler, native runtime and original port. See the [changelog](CHANGELOG.md) for this fork’s changes.
 
-**Environment knobs** (for development; they override the launcher): `QUAR_DATA` (use this folder of game
-files as is), `QUAR_SAVE` (save folder), `QUAR_CDAUDIO` (music folder with `QUAR_DATA`), `QUAR_CONFIG_DIR`
-(settings folder), `QUAR_LAUNCHER_TEST` (scripted launcher input, see `rt_launcher.c`), `QUAR_HEADLESS=1`,
-`QUAR_DUMP=<dir>` (frame dumps, every 35th frame or every `QUAR_DUMPEVERY=n`), `QUAR_KEYS="ms:scancode,..."` (scripted input), `QUAR_SHOT="frame:file.bmp"`
-(window screenshot), `QUAR_VERBOSE=1`, `QUAR_MAXFRAMES=n`, `QUAR_COPYPROT=1` (show the manual-lookup
-copy-protection screen; skipped by default), `QUAR_NOSOUND=1` (mute sound effects), `QUAR_SNDDUMP=file.wav`
-(headless: write the effects mix to a WAV), `QUAR_NOVSYNC=1` (don't pace page flips to 70 Hz),
-`QUAR_WATCH=hexaddr` (log a guest dword twice a second). Debug build with call tracing and stack checks:
-`make OPT="-O1 -DRT_DEBUG"`.
-
-## Translation model notes
-- `SKIPIT.EXE` is read from the player's game files at startup and relocated by `rt_le.c` (checked against
-  the FNV-1a hash recorded at translation time), so binaries carry none of the original program's bytes.
-- Objects are loaded 0x100000 above their preferred bases (the data object would otherwise overlap VGA RAM).
-- Code also lives in the data object (hand-written Mode X routines); it is discovered through branches.
-- The span renderers patch a `ret` into unrolled loops; those loops become multi-entry "region" functions
-  that check for the patched `0xC3` at every patch point.
-- A shadow return stack turns `push addr; ret` tricks (Watcom `int386x`) into dispatches.
-- `iret` to the IRQ return marker longjmps back to the delivery point, which handles `_chain_intr`.
-- `HOOKS` in `recomp.py` inserts C at a function's entry. It is used once: the copy-protection screen
-  (0x147c44) returns "correct" (EAX=1) immediately unless `QUAR_COPYPROT=1`.
-- Sound effects: the SOS library would load a driver from `HMIDRV.386` at run time (code the recompiler
-  never sees), so its API entry points (init/detect/driver, start/stop/continue sample, set pitch, and the
-  driver's timer event) are hooked and served by `rt_snd.c`. Sample-done callbacks (used to stream VOC files
-  in 4 KB chunks) run on the main thread from the IRQ check, like the driver's ISR would. A `SOUND.DAT`
-  selecting a card is written to the save directory on first run (the CD's copy says "no sound").
-- CPU use: the game never waits for retrace and would flip pages ~2000 times a second. Page flips (CRTC
-  start-address writes) are paced to the VGA's 70 Hz; the game clamps its own frame-time estimate at 70 fps,
-  so game speed is unchanged. Pure polling loops (wait for key, wait N ticks, FLI frame delays, wait for the
-  voice stream) are listed in `IDLE` in recomp.py and sleep 0.5 ms per pass. Because the frame's idle time
-  now sits in the flip, keyboard interrupts are held until mid-frame: the menus call `kbhit()` (which
-  consumes the key) at the top of their loop and check Enter/arrows later in the frame.
-
-## License
-The project's own code and documentation are under the MIT license (see `LICENSE`). The game itself is not:
-its executable, data and music stay with their rights holders and come from your own disc.
+- The project’s own tools, runtime, build files and documentation are provided under the [MIT license](LICENSE). Copyright © 2026 Second Save. Retain the copyright and permission notices when redistributing covered material.
+- [SDL3](https://github.com/libsdl-org/SDL) is distributed under the [zlib license](release/SDL-LICENSE.txt). Both license files accompany the Windows build. [Capstone](https://github.com/capstone-engine/capstone) and [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw) are build dependencies.
+- *Quarantine*, its program code, artwork, trademarks and music belong to their respective rights holders. Screenshots illustrate the game and the HD features. The project license does not grant rights to the game or its assets.
+- The Windows executable includes native code translated from the original DOS program. The original DOS executable, disc image, game data files and soundtrack are not supplied as separate files. Players must provide their own compatible copy. This is an unofficial fan project with no claim of endorsement by the game’s rights holders.

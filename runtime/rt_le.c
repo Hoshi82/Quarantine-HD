@@ -102,7 +102,7 @@ void guest_load_exe(const char *dir) {
     uint64_t hsh = 0xcbf29ce484222325ull;
     for (size_t i = 0; i < n; i++) hsh = (hsh ^ buf[i]) * 0x100000001b3ull;
     const struct guest_image *img = image_for(hsh);
-    if (!img || n != img->size) rt_fatal("%s is not a version of Quarantine this build supports (English or French CD)", path);
+    if (!img || n != img->size) rt_fatal("%s is not a version of Quarantine this build supports (English DOS CD required)", path);
     IMG = img;
     const char *err = le_load(buf, n, IMG->rebase);
     free(buf);

@@ -27,12 +27,17 @@ typedef struct {
     int fullscreen;       // 0/1
     int filter;           // FILTER_* (rt_filter.c)
     int square;           // 0 = 4:3 like a CRT, 1 = square pixels
+    int hd, last_music, resolution;
+    int minimap, map_size, map_zoom;
     int music, sfx;       // volume 0..100
-    int framecap;         // pace page flips to 70 Hz
+    int fps_index, vsync, interpolation, fps_counter;
     int copyprot;         // 1 = show the manual-lookup screen
     int launcher;         // show the launcher at startup
 } config_t;
 extern config_t cfg;
+enum { FPS_COUNT = 10 };
+extern const int fps_rates[FPS_COUNT];
+extern const char *const fps_labels[FPS_COUNT];
 enum { FILTER_SHARP, FILTER_SMOOTH, FILTER_CRISP, FILTER_CRT, FILTER_SCALE4X, FILTER_COUNT };
 const char *cfg_dir(void);                // per-user folder (config.ini, data/, save/), ends with '/'
 void cfg_load(void);
@@ -51,4 +56,5 @@ void filter_draw(SDL_Renderer *ren, SDL_Texture *tex, const uint32_t *fb, int w,
 // ---------------------------------------------------------------- hooks into the runtime
 void cd_init_tracks(const cd_track_src *t, int n, uint32_t data_sectors);
 void cd_set_volume(int pct);
+int cd_track_step(int dir); // -1 back, 0 current, +1 next
 void snd_set_volume(int pct);

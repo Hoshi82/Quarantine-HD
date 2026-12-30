@@ -25,26 +25,23 @@ LDFLAGS += $(ARCH_FLAGS)
 LDLIBS  = $(SDL_LIBS) -lm -lpthread $(EXTRA_LDLIBS)
 
 GEN_SRC = $(wildcard gen/*/*.c)
-RT_SRC  = runtime/rt_core.c runtime/rt_sys.c runtime/rt_cd.c runtime/rt_snd.c runtime/rt_pad.c runtime/rt_disc.c runtime/rt_config.c runtime/rt_launcher.c runtime/rt_filter.c runtime/rt_le.c runtime/compat.c runtime/main.c
+RT_SRC  = runtime/hd.c  runtime/rt_core.c runtime/rt_sys.c runtime/rt_cd.c runtime/rt_snd.c runtime/rt_pad.c runtime/rt_disc.c runtime/rt_config.c runtime/rt_launcher.c runtime/rt_filter.c runtime/rt_le.c runtime/compat.c runtime/main.c
 OBJ     = $(patsubst %.c,$(BUILD)/%.o,$(GEN_SRC) $(RT_SRC))
 
 $(OUT): $(OBJ)
 	$(CC) $(LDFLAGS) -o $@ $(OBJ) $(LDLIBS)
 
-$(BUILD)/%.o: %.c runtime/rt.h runtime/sys.h runtime/disc.h runtime/compat.h
+$(BUILD)/%.o: %.c $(wildcard runtime/*.h) VERSION
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-# One translation per supported disc: English (extracted/cd) and French (extracted/fr/cd). A version
-# whose SKIPIT.EXE you don't have gets an empty stub, so that build simply refuses that disc.
+# The HD hooks target the English executable. Keep the French runtime slot empty.
 EXE_en ?= extracted/cd/SKIPIT.EXE
-EXE_fr ?= extracted/fr/cd/SKIPIT.EXE
-gen: tools/recomp.py tools/le.py
+gen: tools/recomp.py tools/le.py runtime/quick_hook.h
+	test -f "$(EXE_en)"
 	rm -rf gen
-	for t in en fr; do \
-	  if [ "$$t" = en ]; then exe="$(EXE_en)"; else exe="$(EXE_fr)"; fi; \
-	  if [ -f "$$exe" ]; then $(PYTHON) -I tools/recomp.py "$$exe" gen/$$t || exit 1; \
-	  else $(PYTHON) -I tools/recomp.py --stub gen/$$t $$t; fi; done
+	$(PYTHON) -I tools/recomp.py "$(EXE_en)" gen/en
+	$(PYTHON) -I tools/recomp.py --stub gen/fr fr
 
 clean:
 	rm -rf build quarantine

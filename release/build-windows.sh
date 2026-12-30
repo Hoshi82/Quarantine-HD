@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/Quarantine-<version>-Windows-x64.zip (Quarantine.exe + SDL3.dll) by cross-compiling in
+# Builds dist/Quarantine-HD-<version>-Windows-x64.zip (Quarantine-HD.exe + SDL3.dll) by cross-compiling in
 # Docker. Needs Docker and the generated code in gen/ (see README, "Building from source").
 set -eu
 cd "$(dirname "$0")/.."
@@ -16,16 +16,17 @@ docker build -q -t quarantine-mingw -f release/Dockerfile.windows release >/dev/
 SDL=/src/$CACHE/SDL3-$SDL_VER/x86_64-w64-mingw32
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src quarantine-mingw sh -c "
     set -e
-    make -j8 OPT=-O2 CC=x86_64-w64-mingw32-gcc-posix BUILD=build/windows OUT=build/windows/Quarantine.exe \
+    make -j8 OPT=-O2 CC=x86_64-w64-mingw32-gcc-posix BUILD=build/windows OUT=build/windows/Quarantine-HD.exe \
         ARCH_FLAGS='-D_FILE_OFFSET_BITS=64' \
         SDL_CFLAGS='-I$SDL/include' \
         SDL_LIBS='-L$SDL/lib -lSDL3 -Wl,-Bstatic -lpthread -Wl,-Bdynamic' \
         EXTRA_LDLIBS='-static-libgcc -mwindows'
     rm -rf dist/windows && mkdir -p dist/windows
-    x86_64-w64-mingw32-strip -o dist/windows/Quarantine.exe build/windows/Quarantine.exe
+    x86_64-w64-mingw32-strip -o dist/windows/Quarantine-HD.exe build/windows/Quarantine-HD.exe
     cp $SDL/bin/SDL3.dll dist/windows/
     sed 's/\$/\r/' release/README-player.txt > dist/windows/README.txt
-    rm -f dist/Quarantine-$VERSION-Windows-x64.zip
-    cd dist/windows && zip -q ../Quarantine-$VERSION-Windows-x64.zip Quarantine.exe SDL3.dll README.txt
+    rm -f dist/Quarantine-HD-$VERSION-Windows-x64.zip
+    cp LICENSE release/SDL-LICENSE.txt dist/windows/
+    cd dist/windows && zip -q ../Quarantine-HD-$VERSION-Windows-x64.zip Quarantine-HD.exe SDL3.dll README.txt LICENSE SDL-LICENSE.txt
 "
-echo "dist/Quarantine-$VERSION-Windows-x64.zip"
+echo "dist/Quarantine-HD-$VERSION-Windows-x64.zip"

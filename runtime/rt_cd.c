@@ -145,6 +145,38 @@ static void headless_advance(void) {
     if (adv) { headless_t0 += adv / 75.0; cur_lba += adv; if (cur_lba >= play_end) playing = 0; }
 }
 
+// Step relative to the audible disc position, including after natural
+// track boundaries. The guest normally plays one range through lead-out.
+int cd_track_step(int dir) {
+    pthread_mutex_lock(&cd_mx);
+    headless_advance();
+    int track = track_of(cur_lba);
+    if (!trk[2].src.path[0]) track = -1;
+    else if (dir) {
+        if (track < 2) track = dir > 0 ? 2 : NTRACKS;
+        else {
+            track += dir > 0 ? 1 : -1;
+            if (track > NTRACKS) track = 2;
+            if (track < 2) track = NTRACKS;
+        }
+        cur_lba = play_start = trk[track].start;
+        play_end = leadout;
+        seek_stream();
+        playing = cur_fd >= 0;
+        paused = 0;
+        struct timespec t;
+        clock_gettime(CLOCK_MONOTONIC, &t);
+        headless_t0 = t.tv_sec + t.tv_nsec * 1e-9;
+        if (!playing) track = -1;
+    } else if (track < 2 || !playing) track = 0;
+    pthread_mutex_unlock(&cd_mx);
+#ifdef USE_SDL
+    // SDL's audio callback takes cd_mx. Never call SDL while holding it.
+    if (dir && track > 0 && stream_h) SDL_ClearAudioStream(stream_h);
+#endif
+    return track;
+}
+
 static uint32_t far_lin(uint32_t a) { return ((RD16(a + 2) << 4) + RD16(a)); }
 
 static void ioctl_input(uint32_t cb) {

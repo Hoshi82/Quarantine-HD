@@ -70,8 +70,8 @@ static void scale4x(SDL_Renderer *ren, const uint32_t *fb, int w, int h) {
 }
 
 // ---------------------------------------------------------------- CRT
-#define CRT_MAXW 1920
-#define CRT_MAXH 1600
+#define CRT_MAXW 3456
+#define CRT_MAXH 2160
 static void crt(SDL_Renderer *ren, const uint32_t *fb, int w, int h, SDL_FRect r) {
     int ow = (int)r.w, oh = (int)r.h;               // one texel per real pixel so scanlines don't alias
     if (ow > CRT_MAXW) ow = CRT_MAXW; if (oh > CRT_MAXH) oh = CRT_MAXH;
@@ -80,7 +80,7 @@ static void crt(SDL_Renderer *ren, const uint32_t *fb, int w, int h, SDL_FRect r
     static int16_t hx[CRT_MAXW]; static uint8_t hf[CRT_MAXW];   // horizontal: left source pixel, weight of right
     static int16_t vy[CRT_MAXH]; static uint16_t vw0[CRT_MAXH], vw1[CRT_MAXH];
     static uint8_t mask[CRT_MAXW][3];
-    static uint32_t hrow[240][CRT_MAXW];
+    static uint32_t hrow[CRT_MAXH][CRT_MAXW];
     if (ow != lw || oh != lh || w != lsrcw || h != lsrch) {
         lw = ow; lh = oh; lsrcw = w; lsrch = h;
         for (int x = 0; x < ow; x++) {
@@ -135,7 +135,13 @@ static void crt(SDL_Renderer *ren, const uint32_t *fb, int w, int h, SDL_FRect r
 
 // ---------------------------------------------------------------- entry
 // Draws fb (w x h, XRGB) over the whole logical area. tex is the game's 320x240 streaming texture.
+static SDL_Texture *cached_frame;
+static SDL_FRect cached_src;
+void filter_repeat(SDL_Renderer *ren){
+    if(cached_frame)SDL_RenderTexture(ren,cached_frame,cached_src.w?&cached_src:NULL,NULL);
+}
 void filter_draw(SDL_Renderer *ren, SDL_Texture *tex, const uint32_t *fb, int w, int h) {
+    cached_frame=NULL;
     SDL_FRect r;
     if (!SDL_GetRenderLogicalPresentationRect(ren, &r) || r.w < 1 || r.h < 1) { int ww, hh; SDL_GetCurrentRenderOutputSize(ren, &ww, &hh); r.w = ww; r.h = hh; }
     switch (cfg.filter) {
@@ -146,10 +152,10 @@ void filter_draw(SDL_Renderer *ren, SDL_Texture *tex, const uint32_t *fb, int w,
         SDL_SetTextureScaleMode(tex, cfg.filter == FILTER_SMOOTH ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
         SDL_UpdateTexture(tex, NULL, fb, w * 4);
         SDL_FRect src = {0, 0, (float)w, (float)h};
-        SDL_RenderTexture(ren, tex, &src, NULL);
+        cached_frame=tex; cached_src=src; filter_repeat(ren);
         return;
     }
     }
-    if (ftex) SDL_RenderTexture(ren, ftex, NULL, NULL);
+    cached_frame=ftex; cached_src.w=0; filter_repeat(ren);
 }
 #endif

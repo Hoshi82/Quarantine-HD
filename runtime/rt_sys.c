@@ -2,6 +2,7 @@
 // and the SDL3 host frontend.
 #include "compat.h"
 #include "rt.h"
+#include "hd.h"
 #include "sys.h"
 #include "disc.h"
 #include <stdio.h>
@@ -20,10 +21,13 @@
 #include <SDL3/SDL.h>
 #endif
 
+static int hd_active;
+static uint8_t hd_indices[320*240];
 static int verbose;
 #define LOG(...) do { if (verbose) fprintf(stderr, __VA_ARGS__); } while (0)
 
-static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+static double paused_time;
+static double now_s(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec + t.tv_nsec * 1e-9 - paused_time; }
 
 // ================================================================ low memory layout
 #define PSP_SEG   0x0100
@@ -87,9 +91,12 @@ static int pit_latch_lo = 1;
 static uint16_t pit_reload_tmp;
 static double pit_rate(void) { return 1193182.0 / (pit_divisor ? pit_divisor : 65536); }
 
+static const char *notice;
+static double notice_until;
+#include "menu_input.h"
 #define KBQ 64
 static uint8_t kbq[KBQ]; static int kbq_r, kbq_w; static uint8_t kb_last;
-static void kb_push(uint8_t sc) { if (((kbq_w + 1) & (KBQ - 1)) != kbq_r) { kbq[kbq_w] = sc; kbq_w = (kbq_w + 1) & (KBQ - 1); } }
+static void kb_push(uint8_t sc) { if(ui_push(sc))return; if (((kbq_w + 1) & (KBQ - 1)) != kbq_r) { kbq[kbq_w] = sc; kbq_w = (kbq_w + 1) & (KBQ - 1); } }
 void sys_key(uint8_t sc, int down) { kb_push(down ? sc : sc | 0x80); }   // used by rt_pad.c
 
 static uint32_t timer_ticks_owed;   // guest timer interrupts not yet delivered
@@ -114,35 +121,46 @@ static uint8_t dac[256][3], dac_widx, dac_ridx, dac_comp, dac_rcomp;
 static int vga_mode = 3;
 static double retrace_t0;
 static uint64_t flip_count;
-static int no_vsync;
+
 static int pad_on;
 static uint32_t watch_addr;
 // The game never waits for retrace: it flips pages as fast as it can draw (thousands per second on a
 // modern CPU). A real VGA shows at most one new page per 70 Hz refresh, so pace page flips (writes of
-// the CRTC start-address high byte) to 70 per second. QUAR_NOVSYNC=1 turns this off.
+// the CRTC start-address high byte) to 70 per second. This clock is independent of display FPS.
 //
 // Sleeping here moves all of a frame's idle time to one point, where no interrupts are delivered, so a
 // key pressed during the sleep would always reach the game right after the flip. The menus call kbhit()
 // at the top of their loop, which swallows the key before the menu's own check later in the frame. On
-// real hardware a key arrives at a random point of the frame (mostly during the long screen copy), so
-// hold keyboard interrupts until the game is halfway through the next frame's work (kb_hold).
-static double flip_end_t, frame_work;
+// real hardware a key arrives at a random point of the frame (mostly during the long screen copy).
+// Use actual progress through the screen copy. Fast frames can finish between two
+// timer polls, so explicitly request an IRQ check during the copy.
+enum { KB_COPY_POINT = 8192 };
+static uint64_t vga_wcount, flip_writes;
+static double flip_end_t;
 static void vga_flip(void) {
     static double next;
-    flip_count++;
-    if (no_vsync) return;
+    flip_count++; hd_flip();
+
     double t = now_s();
-    frame_work = t - flip_end_t;
+    flip_writes = vga_wcount;
     if (t < next) {
         host_sleep_ns((uint64_t)((next - t) * 1e9));
         next += 1.0 / 70;
     } else next = (t - next > 1.0 / 70 ? t : next) + 1.0 / 70;
     flip_end_t = now_s();
 }
+static int vga_line_compare(void) {
+    return crtc[0x18] | ((crtc[7] & 0x10) << 4) | ((crtc[9] & 0x40) << 3);
+}
+static int vga_display_end(void) {
+    return crtc[0x12] | ((crtc[7] & 2) << 7) | ((crtc[7] & 0x40) << 3);
+}
 static int kb_hold(void) {
-    if (no_vsync) return 0;
-    double since = now_s() - flip_end_t;
-    return since < frame_work * 0.5 && since < 1.0 / 70;
+    // The split-screen map scrolls by changing the display address, without
+    // a full page copy. Waiting for KB_COPY_POINT can starve its Y/N prompt.
+    if (vga_line_compare() < vga_display_end()) return 0;
+    // Blocking prompts may not draw another page.
+    return vga_wcount - flip_writes < KB_COPY_POINT && now_s() - flip_end_t < 1.0 / 70;
 }
 
 static inline int chain4(void) { return (seq[4] & 0x08) != 0; }
@@ -152,9 +170,9 @@ uint8_t vga_read(uint32_t a) {
     for (int p = 0; p < 4; p++) latch[p] = planes[p][off];
     return planes[gc[4] & 3][off];
 }
-static uint64_t vga_wcount;
 void vga_write(uint32_t a, uint8_t v) {
     uint32_t off = a - 0xA0000; vga_wcount++;
+    if (vga_wcount - flip_writes == KB_COPY_POINT && kbq_r != kbq_w) irq_pending = 1;
     if (chain4()) { planes[off & 3][off >> 2] = v; return; }
     uint8_t mask = seq[2] & 0x0f;
     int mode = gc[5] & 3;
@@ -205,6 +223,7 @@ static void vga_set_mode(int mode) {
     if (mode == 0x13) {
         seq[2] = 0x0f; seq[4] = 0x0e; gc[5] = 0x40; gc[8] = 0xff; crtc[0x13] = 40; crtc[0x14] = 0x40; crtc[0x17] = 0xa3;
         crtc[0x0c] = crtc[0x0d] = 0; crtc[0x09] = 0x41; crtc[0x12] = 0x8f; crtc[0x06] = 0xbf; crtc[0x07] = 0x1f;
+        crtc[0x18] = 0xff; // line compare = 1023 (no split)
         for (int i = 0; i < 256; i++) { dac[i][0] = dac[i][1] = dac[i][2] = (uint8_t)((i & 63)); }
     }
 }
@@ -214,7 +233,7 @@ static uint32_t framebuf[320 * 240];
 static void vga_render(void) {
     int h = 200;
     // vertical display end (8 bits + overflow bits 1/6) / (scanline doubling)
-    int vde = crtc[0x12] | ((crtc[0x07] & 0x02) << 7) | ((crtc[0x07] & 0x40) << 3);
+    int vde = vga_display_end();
     int maxscan = (crtc[0x09] & 0x1f) + 1;
     if (crtc[0x09] & 0x80) maxscan *= 2;
     if (vga_mode == 0x13 && maxscan) h = (vde + 1) / maxscan;
@@ -228,13 +247,20 @@ static void vga_render(void) {
     }
     uint32_t start = (crtc[0x0c] << 8) | crtc[0x0d];
     uint32_t pitch = crtc[0x13] * 2;
-    for (int y = 0; y < h; y++)
+    // VGA restarts the display address at zero after the line compare scanline.
+    // The map scrolls above a fixed passenger panel at the bottom of the screen.
+    int split = vga_line_compare() / maxscan + 1;
+    for (int y = 0; y < h; y++) {
+        uint32_t row = y < split ? start + y * pitch : (y - split) * pitch;
         for (int x = 0; x < SCR_W; x++) {
             uint8_t c;
             if (chain4()) { uint32_t o = y * 320 + x; c = planes[o & 3][(o >> 2) & 0xffff]; }
-            else c = planes[x & 3][(start + y * pitch + (x >> 2)) & 0xffff];
+            else c = planes[x & 3][(row + (x >> 2)) & 0xffff];
+            hd_indices[y*320+x] = c;
             framebuf[y * SCR_W + x] = pal[c];
         }
+    }
+    hd_active = h == 200 && pitch == 80 && hd_render(framebuf, pal, hd_indices);
 }
 
 // ================================================================ ports
@@ -305,6 +331,18 @@ static int copy_file(const char *src, const char *dst) {
     close(in); close(out); return rc;
 }
 static void read_cstr(uint32_t a, char *out, int n) { int k = 0; for (; k < n - 1; k++) { out[k] = RD8(a + k); if (!out[k]) break; } out[k] = 0; }
+// The DOS installer writes these paths. Startup scans each for whitespace
+// without checking for EOF. A missing path lets the scan wrap around and
+// overwrite a vehicle sprite filename pointer (PUMTFR1.SPR -> CRED2.IMG).
+static void ensure_dos_path(const char *name, const char *path) {
+    char file[2048];
+    if (host_path(name, file, sizeof file, 0)) return;
+    int fd = open(file, O_WRONLY | O_BINARY | O_CREAT | O_EXCL, 0644);
+    if (fd < 0) rt_fatal("Cannot create %s", file);
+    size_t len = strlen(path);
+    int failed = write(fd, path, len) != (ssize_t)len;
+    if (close(fd) != 0 || failed) rt_fatal("Cannot write %s", file);
+}
 static int new_handle(int fd) { for (int h = 5; h < 64; h++) if (dos_fd[h] < 0) { dos_fd[h] = fd; return h; } return -1; }
 
 struct findst { uint32_t dta; char pat[64]; DIR *d; int stage; uint8_t attr; };
@@ -555,6 +593,10 @@ static void dpmi(void) {
     case 0x0202: case 0x0203: ok(); return;
     case 0x0204: ECX = (ECX & 0xffff0000u) | SEL_CODE; EDX = pm_vec[bx & 0xff]; ok(); return;
     case 0x0205: pm_vec[bx & 0xff] = EDX; LOG("set PM vector %02x -> %08x\n", bx & 0xff, EDX); ok(); return;
+    case 0x2508:
+        // SOS installs IRQ0 with INT 21h/AH=25h, but its shutdown path
+        // sends the same DOS request (DS:EDX) to INT 31h instead.
+        dos_int21(); ok(); return;
     case 0x0300: rm_int(bx & 0xff, SB[0] + EDI); ok(); return;
     case 0x0301: case 0x0302: LOG("DPMI call RM proc ignored\n"); ok(); return;
     case 0x0303: SETAX(0); ECX &= 0xffff0000u; EDX &= 0xffff0000u; ok(); return;
@@ -675,6 +717,10 @@ static uint8_t sdl_to_set1(SDL_Scancode s) {
     default: return 0;
     }
 }
+#include "quick.h"
+#include "options.h"
+#include "display.h"
+#include "frontend.h"
 #endif
 
 // scripted input for headless runs: QUAR_KEYS="ms:sc,ms:sc,..."  (sc with 0x80 = release)
@@ -701,6 +747,19 @@ static void present(void) {
                  for (int k = 0; k < 320 * scr_h; k++) { uint32_t c = framebuf[k]; fputc(c >> 16, f); fputc(c >> 8, f); fputc(c, f); }
                  fclose(f); }
     }
+    if (dump_dir && hd_active && frame_count%dump_every==0) {
+        char path[1024]; snprintf(path,sizeof path,"%s/hd_%05d.ppm",dump_dir,frame_count);
+        FILE *out=fopen(path,"wb");
+        if(out) {
+            fprintf(out,"P6 %d %d 255\n",hd_width,hd_height);
+            for(int y=0;y<hd_height;y++) {
+                uint8_t line[HD_MAX_W*3];
+                for(int x=0;x<hd_width;x++){uint32_t c=hd_pixels[y*hd_width+x];line[x*3]=c>>16;line[x*3+1]=c>>8;line[x*3+2]=c;}
+                fwrite(line,1,hd_width*3,out);
+            }
+            fclose(out);
+        }
+    }
     if (dump_dir && getenv("QUAR_VRAMDUMP") && frame_count == atoi(getenv("QUAR_VRAMDUMP"))) {
         char p[1024]; snprintf(p, sizeof p, "%s/vram_%05d.ppm", dump_dir, frame_count);
         FILE *f = fopen(p, "wb");
@@ -715,43 +774,15 @@ static void present(void) {
     if (max_frames && frame_count >= max_frames) { fprintf(stderr, "[max frames reached]\n"); sys_shutdown(); exit(0); }
 #ifdef USE_SDL
     if (!headless) {
-        SDL_Event e;
-        while (SDL_PollEvent(&e)) {
-            if (e.type == SDL_EVENT_QUIT) { sys_shutdown(); exit(0); }
-            if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {
-                if (e.key.repeat) continue;
-                if (e.key.scancode == SDL_SCANCODE_F11) {     // F11: toggle fullscreen (not passed to the game)
-                    if (e.type == SDL_EVENT_KEY_DOWN) { cfg.fullscreen ^= 1; SDL_SetWindowFullscreen(win, cfg.fullscreen); cfg_save(); }
-                    continue;
-                }
-                if (e.key.scancode == SDL_SCANCODE_F10) {     // F10: next output filter
-                    if (e.type == SDL_EVENT_KEY_DOWN) { cfg.filter = (cfg.filter + 1) % FILTER_COUNT; cfg_save(); }
-                    continue;
-                }
-                uint8_t sc = sdl_to_set1(e.key.scancode);
-                int ext = e.key.scancode == SDL_SCANCODE_UP || e.key.scancode == SDL_SCANCODE_DOWN ||
-                          e.key.scancode == SDL_SCANCODE_LEFT || e.key.scancode == SDL_SCANCODE_RIGHT ||
-                          e.key.scancode == SDL_SCANCODE_RCTRL || e.key.scancode == SDL_SCANCODE_RALT;
-                if (sc) { if (ext) kb_push(0xe0); kb_push(sc | (e.type == SDL_EVENT_KEY_UP ? 0x80 : 0)); }
-            }
-        }
-        static int lh = -1;
-        int h = cfg.square ? scr_h * 4 : 960;             // 4:3 like a CRT, or square pixels
-        if (h != lh) { SDL_SetRenderLogicalPresentation(ren, 1280, h, SDL_LOGICAL_PRESENTATION_LETTERBOX); lh = h; }
-        SDL_RenderClear(ren);
-        filter_draw(ren, tex, framebuf, SCR_W, scr_h);
-        static int shot_at = -1; static const char *shot_path;   // QUAR_SHOT="frame:file.bmp": save the window
-        if (shot_at == -1) { const char *e = getenv("QUAR_SHOT"); shot_at = e ? atoi(e) : 0; shot_path = e && strchr(e, ':') ? strchr(e, ':') + 1 : 0; }
-        if (shot_path && frame_count == shot_at) {
-            SDL_Surface *sf = SDL_RenderReadPixels(ren, NULL);
-            if (sf) { SDL_SaveBMP(sf, shot_path); SDL_DestroySurface(sf); }
-        }
-        SDL_RenderPresent(ren);
+        publish_frame();
     }
 #endif
 }
 
 void sys_host_tick(void) {
+#ifdef USE_SDL
+    if(threaded && atomic_load(&ui_requested))park_for_ui();
+#endif
     double t = now_s();
     // timer IRQs owed at the programmed PIT rate (cap the backlog)
     double dt = t - last_tick_t;
@@ -764,10 +795,16 @@ void sys_host_tick(void) {
         while (bios_tick_acc >= 1) { WR32(0x46c, RD32(0x46c) + 1); bios_tick_acc -= 1; }
     }
     while (keypos < nkeys && t - t_start >= keyscript[keypos].t) { kb_push(keyscript[keypos].sc); keypos++; }
-    if (t - last_present >= 1.0 / 70) {
+    // Capture driving pages once per completed flip. A free-running sampler
+    // can sample one page twice and miss the next, breaking pose continuity.
+    static int captured;
+    int new_view=hd_motion.sequence!=captured;
+    if(new_view || t-last_present >= (cfg.interpolation && hd_active ? .024 : 1.0/70)){
+        captured=hd_motion.sequence;
         present();
-        // A present slower than a frame (software GL, busy GPU) must not starve the game: start the next interval after it.
-        double e = now_s(); last_present = e - t > 1.0 / 70 ? e : t;
+        // Keep the VGA cadence phase stable. Drop missed captures rather than replaying a backlog.
+        double e = now_s();
+        last_present = (new_view || e - last_present >= 2.0 / 70) ? e : last_present + 1.0 / 70;
     }
 }
 
@@ -779,6 +816,7 @@ static void *timer_thread(void *arg) {
 
 void sys_fatal_box(const char *msg) {
 #ifdef USE_SDL
+    if(threaded&&!SDL_IsMainThread()){snprintf(guest_error,sizeof guest_error,"%s",msg);return;}
     if (!headless) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Quarantine", msg, win);
 #else
     (void)msg;
@@ -786,6 +824,12 @@ void sys_fatal_box(const char *msg) {
 }
 
 void sys_shutdown(void) {
+#ifdef USE_SDL
+    if(threaded&&!SDL_IsMainThread()){
+        atomic_store(&game_done,1);
+        pthread_exit(NULL);
+    }
+#endif
     snd_shutdown();
     cd_stats();
 #ifdef USE_SDL
@@ -837,18 +881,15 @@ void sys_init(int argc, char **argv) {
     // ---- configuration (config.ini in the per-user folder; environment variables override it)
     cfg_load();
     if (getenv("QUAR_COPYPROT")) cfg.copyprot = atoi(getenv("QUAR_COPYPROT")) != 0;
-    if (getenv("QUAR_NOVSYNC")) cfg.framecap = 0;
+
     int want_launcher = 0;
     for (int i = 1; i < argc; i++) if (!strcmp(argv[i], "--launcher") || !strcmp(argv[i], "--config")) want_launcher = 1;
 
 #ifdef USE_SDL
     if (!headless) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) rt_fatal("SDL_Init: %s", SDL_GetError());
-        win = SDL_CreateWindow("Quarantine", 1280, 960, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
+        win = SDL_CreateWindow("Quarantine HD 0.3.0 | F12 Options", 1280, 960, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0));
         ren = SDL_CreateRenderer(win, NULL);
-        // No vsync: present() runs at 70 Hz from the timer, and a vsync wait of 16.7 ms on a 60 Hz screen took
-        // all of the game's time (it froze on the title on Windows/Linux, ran while unfocused). The guest's own
-        // page flips are paced to 70 Hz in vga_flip.
         SDL_SetRenderVSync(ren, 0);
         tex = SDL_CreateTexture(ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, 320, 240);
         SDL_PumpEvents();
@@ -866,6 +907,16 @@ void sys_init(int argc, char **argv) {
         if (!cfg.disc[0] && access("extracted/cd/SKIPIT.EXE", R_OK) == 0) {   // repository checkout with extract.py output
             char abs[1024]; if (realpath("extracted", abs)) snprintf(cfg.disc, sizeof cfg.disc, "%s", abs);
         }
+#ifdef USE_SDL
+        // A portable installation can keep the disc next to the executable.
+        if (!cfg.disc[0]) {
+            const char *base = SDL_GetBasePath();
+            char cue[sizeof cfg.disc];
+            if (base && snprintf(cue, sizeof cue, "%sQUARANTINE.cue", base) < (int)sizeof cue &&
+                access(cue, R_OK) == 0)
+                strcpy(cfg.disc, cue);
+        }
+#endif
         int ok = disc_open(cfg.disc, err, sizeof err) == 0;
 #ifdef USE_SDL
         if (!headless && (cfg.launcher || !ok || want_launcher)) {
@@ -885,7 +936,10 @@ void sys_init(int argc, char **argv) {
     if (getenv("QUAR_SAVE")) snprintf(save_dir, sizeof save_dir, "%s", getenv("QUAR_SAVE"));
     else snprintf(save_dir, sizeof save_dir, "%ssave%s", cfg_dir(), IMG == &IMAGE_fr ? "-fr" : "");
     mkdir(save_dir, 0755);
-    no_vsync = !cfg.framecap;
+    ensure_dos_path("CD.DAT", "D:\\QUARAN\r\n");
+    ensure_dos_path("NORMAL.DAT", "C:\\QUARAN\r\n");
+    hd_enabled = cfg.hd;
+
     rt_skip_copyprot = !cfg.copyprot;
     LOG("data %s, saves %s, config %s\n", data_dir, save_dir, cfg_dir());
 
@@ -914,3 +968,8 @@ void sys_init(int argc, char **argv) {
     if (!headless || getenv("QUAR_PADTEST")) { pad_init(); pad_on = 1; }
     pthread_t th; pthread_create(&th, 0, timer_thread, 0);
 }
+
+
+#ifndef USE_SDL
+int run_display(void){return 0;}
+#endif

@@ -1,6 +1,7 @@
 // CPU-level runtime: state, dispatch, far control transfer, IRQ delivery, string ops, mul/div, x87.
 #include "compat.h"
 #include "rt.h"
+#include "hd.h"
 #include "sys.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -109,7 +110,11 @@ void rt_dispatch(uint32_t a) {
     gfn f = lookup(a);
     if (f) { f(); return; }
     for (int k = 0; k < IMG->nregions; k++)
-        if (a >= IMG->regions[k].lo && a < IMG->regions[k].hi) { IMG->regions[k].fn(a); return; }
+        if (a >= IMG->regions[k].lo && a < IMG->regions[k].hi) {
+            hd_span(k);
+            IMG->regions[k].fn(a);
+            return;
+        }
     if (a >= MAGIC_BASE) { sys_magic(a); return; }
     rt_fatal("dispatch to unknown address %08x (guest %08x)", a, a - 0x100000);
 }

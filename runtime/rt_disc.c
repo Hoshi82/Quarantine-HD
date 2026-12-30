@@ -254,7 +254,7 @@ static int check_folder_exe(char *err, size_t en) {
     uint8_t buf[65536]; size_t n; uint64_t h = 0xcbf29ce484222325ull, total = 0;
     while ((n = fread(buf, 1, sizeof buf, f)) > 0) { h = fnv(h, buf, n); total += n; }
     fclose(f);
-    if (!image_for(h)) return fail(err, en, "This SKIPIT.EXE is a version of Quarantine this build doesn't support (English or French CD)", 0);
+    if (!image_for(h)) return fail(err, en, "This SKIPIT.EXE is a version of Quarantine this build doesn't support (English DOS CD required)", 0);
     IMG = image_for(h);
     return 0;
 }
@@ -284,7 +284,7 @@ int disc_open(const char *path, char *err, size_t en) {
     struct find_exe fe = {0};
     if (iso_walk(exe_cb, &fe) < 0 && !fe.found) { disc_close(); return fail(err, en, "Couldn't read the CD's file system", 0); }
     if (!fe.found) { disc_close(); return fail(err, en, "This isn't the Quarantine CD (no SKIPIT.EXE)", 0); }
-    if (!image_for(fe.hash)) { disc_close(); return fail(err, en, "This disc has a version of Quarantine this build doesn't support (English or French CD)", 0); }
+    if (!image_for(fe.hash)) { disc_close(); return fail(err, en, "This disc has a version of Quarantine this build doesn't support (English DOS CD required)", 0); }
     IMG = image_for(fe.hash);
     D.kind = SRC_IMAGE;
     return 0;
