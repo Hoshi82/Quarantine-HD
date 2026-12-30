@@ -135,14 +135,32 @@ static void map_bays(uint32_t grid, int w, int h, int cx, int cy, int halfw, int
 }
 static void map_destination(uint32_t grid, int w, int h, int cx, int cy, int halfw, int halfh, float px,
                             float py, int step) {
-    // Active fare and the actual drop-off cell compared by the game at 0x12cbbc.
     if (!RD16(0x188c4c))
         return;
-    uint32_t offset = RD32(0x1934f8) - grid;
-    if ((offset & 1) || offset >= 2u * w * h)
-        return;
-    int cell = offset / 2;
-    float x = (cell % w + .5f - px) * step, y = (cell / w + .5f - py) * step;
+    int job = RD16(0x19390e);
+    float tx_cell, ty_cell;
+    if (job == 0 || job == 7) {
+        // Only these jobs use the drop-off cell check at 0x12cbbc.
+        uint32_t offset = RD32(0x1934f8) - grid;
+        if ((offset & 1) || offset >= 2u * w * h)
+            return;
+        int cell = offset / 2;
+        tx_cell = cell % w + .5f;
+        ty_cell = cell / w + .5f;
+    } else {
+        // The full map uses global objective coordinates (0x15203b).
+        // Remove the district origin in half-cell units before projecting.
+        unsigned level = RD16(0x19391a);
+        if (level >= 5)
+            return;
+        uint32_t x_local = RD32(0x19350c) - 256u * RD16(0x18c710 + 4 * level);
+        uint32_t y_local = RD32(0x193510) - 256u * RD16(0x18c712 + 4 * level);
+        if (x_local >= 512u * w || y_local >= 512u * h)
+            return;
+        tx_cell = x_local / 512.f;
+        ty_cell = y_local / 512.f;
+    }
+    float x = (tx_cell - px) * step, y = (ty_cell - py) * step;
     float ratio = SDL_max(SDL_fabsf(x) / (halfw - 12), SDL_fabsf(y) / (halfh - 12));
     if (ratio > 1) {
         float len = SDL_sqrtf(x * x + y * y), ax = cx + x / ratio, ay = cy + y / ratio;

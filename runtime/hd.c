@@ -731,8 +731,23 @@ int hd_render(const uint32_t *frame, const uint32_t *pal, const uint8_t *indices
         count += s[i].kind != 0;
         kinds[s[i].kind] += match[i];
     }
-    if (hits < 1000 || hits * 2 < count)
+    if (hits < 1000)
         return 0;
+    if (hits * 2 < count) {
+        // The doors cover over half of the side camera's rendered surface.
+        // Validate the exposed window, retaining the per-pixel overlay mask.
+        if (RD16(0x193924) > 1 || !RD16(0x193930))
+            return 0;
+        int window_hits = 0, window_count = 0;
+        for (int y = 44; y < 150; ++y)
+            for (int x = 80; x < 240; ++x) {
+                int i = y * 320 + x;
+                window_hits += match[i];
+                window_count += s[i].kind != 0;
+            }
+        if (window_hits < 1000 || window_hits * 2 < window_count)
+            return 0;
+    }
     hd_size(&hd_width, &hd_height);
     static int prev_w, prev_h, prev_samples;
     if (prev_w != hd_width || prev_h != hd_height || prev_samples != front_samples) {

@@ -679,9 +679,22 @@ print('instructions covered: %d' % len(seen))
 print('unimplemented sites:', unimpl.most_common(40))
 
 # HD hooks depend on exact English game addresses. Modify local output only.
-for name in ('code_000.c','code_006.c','code_009.c','code_014.c','code_016.c'):
+for name in ('code_000.c','code_006.c','code_007.c','code_009.c','code_014.c','code_016.c'):
     f = Path(OUT)/name
     code = f.read_text()
+    # Starter Uzi. Use the original upgraded side-fire paths for
+    # animation, hit direction, projectile origin and weapon drawing only.
+    # Never change the inventory or the forward guns.
+    side_checks = {'code_006.c': ('126e17', '126fc8', '1274d8'), 'code_007.c': ('12d245',)}
+    for addr in side_checks.get(name, ()):
+        label = 'L_' + addr + ':\n'
+        before, sep, after = code.partition(label)
+        line, nl, rest = after.partition('\n')
+        tier = 'RD16((SB[3] + (uint32_t)(0x1915e0u)))'
+        if not sep or line.count(tier) != 1:
+            raise RuntimeError('Missing side weapon check ' + addr)
+        boosted = line.replace(tier, '(RD16(0x193930) && ' + tier + ' == 1 ? 2 : ' + tier + ')')
+        code = before + sep + boosted + nl + rest
     hooks={"code_009.c":("130dc8","130e3c"),"code_014.c":("13b9c0","13bc0c","13c0bc","13c514"),"code_016.c":("144184",)}
     # Route UI key presses at the menu poll, outside the destructive idle check.
     ui={"code_006.c":{"12ab42":1,"12ac12":-1,"12acd7":0,"12acdc":1,"12ab97":0},
